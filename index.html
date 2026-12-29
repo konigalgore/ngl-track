@@ -1190,19 +1190,17 @@ let currentUser = null;  // { type:'driver'|'staff', id, name, pin }
 let driverGeoWatch = null;
 
 function doLogin() {
-  const pin = document.getElementById('loginPin').value.trim().toUpperCase();
+  const pin = document.getElementById('loginPin').value.trim();
   const err = document.getElementById('loginErr');
   if(!pin){ err.textContent='Enter your PIN'; return; }
 
-  // Driver login: DV-prefixed PIN
-  if(/^DV\d+$/.test(pin)) {
-    const driver = drivers.find(d => d.pin && d.pin.toUpperCase() === pin);
-    if(!driver){ err.textContent='Driver PIN not found'; return; }
+  // Check drivers first
+  const driver = drivers.find(d => d.pin && d.pin === pin);
+  if(driver) {
     currentUser = { type:'driver', id:driver.id, name:driver.name, pin:driver.pin };
     document.getElementById('loginScreen').style.display='none';
     document.getElementById('staffNav').style.display='none';
     document.getElementById('driverNav').style.display='flex';
-    // Activate driver screen
     document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
     document.getElementById('screen-driver').classList.add('active');
     document.querySelectorAll('#driverNav .nb').forEach(b=>b.classList.remove('active'));
@@ -1211,13 +1209,17 @@ function doLogin() {
     return;
   }
 
-  // Staff login: numeric PIN
+  // Then check staff
   const member = staff.find(s => s.pin === pin);
-  if(!member){ err.textContent='PIN not recognised'; return; }
-  currentUser = { type:'staff', id:member.id, name:member.name, pin:member.pin, role:member.role };
-  document.getElementById('loginScreen').style.display='none';
-  document.getElementById('staffNav').style.display='flex';
-  document.getElementById('driverNav').style.display='none';
+  if(member) {
+    currentUser = { type:'staff', id:member.id, name:member.name, pin:member.pin, role:member.role };
+    document.getElementById('loginScreen').style.display='none';
+    document.getElementById('staffNav').style.display='flex';
+    document.getElementById('driverNav').style.display='none';
+    return;
+  }
+
+  err.textContent='PIN not recognised';
 }
 
 function doLogout() {
