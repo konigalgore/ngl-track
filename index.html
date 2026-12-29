@@ -862,6 +862,25 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   </div>
 </div>
 
+<!-- ══ EDIT DRIVER MODAL ══ -->
+<div class="overlay" id="editDriverOverlay" onclick="if(event.target===this)closeEditDriver()">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hdr"><div class="sheet-title">Edit Driver</div><button class="sheet-close" onclick="closeEditDriver()">✕</button></div>
+    <div class="sheet-body">
+      <input type="hidden" id="ed_id">
+      <div class="frow"><div class="field"><label>Full Name *</label><input type="text" id="ed_name" placeholder="Full name"></div><div class="field"><label>Badge ID *</label><input type="text" id="ed_badge" placeholder="DRV-001"></div></div>
+      <div class="frow"><div class="field"><label>Phone</label><input type="text" id="ed_phone" placeholder="+233 XX XXX XXXX"></div><div class="field"><label>DVLA Hazmat Permit</label><input type="text" id="ed_dvla" placeholder="Permit No."></div></div>
+      <div class="frow"><div class="field"><label>ADR Licence No.</label><input type="text" id="ed_adr"></div><div class="field"><label>ADR Expiry *</label><input type="date" id="ed_adrexp"></div></div>
+      <div class="frow"><div class="field"><label>Medical Fitness Expiry *</label><input type="date" id="ed_medexp"></div><div class="field"><label>Driver PIN *</label><input type="text" id="ed_pin" placeholder="e.g. DV001" maxlength="10" style="letter-spacing:1px;"></div></div>
+      <div style="display:flex;gap:10px;margin-top:4px;">
+        <button class="btn btn-orange" style="flex:1;" onclick="saveEditDriver()">Save Changes</button>
+        <button class="btn" style="flex:0 0 auto;background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);" onclick="openPin('delDriver', document.getElementById('ed_id').value); closeEditDriver()">Delete Driver</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ══ ADD DRIVER MODAL ══ -->
 <div class="overlay" id="addDriverOverlay" onclick="closeAD(event)">
   <div class="sheet">
@@ -2574,14 +2593,14 @@ function renderSettings() {
       const adrCls=adrD<today?'expiry-bad':adrD<in30?'expiry-warn':'expiry-ok';
       const medCls=medD<today?'expiry-bad':medD<in30?'expiry-warn':'expiry-ok';
       const initials=d.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase();
-      return `<div class="person-card">
+      return `<div class="person-card" style="cursor:pointer;" onclick="openEditDriver('${d.id}')">
         <div class="avatar">${initials}</div>
         <div class="person-info">
           <div class="person-name">${d.name}</div>
           <div class="person-meta">${d.badge} · ${d.phone||'N/A'} · PIN: ${d.pin||'not set'}</div>
           <div class="person-meta">ADR: <span class="${adrCls}">${d.adrExp||'N/A'}</span> · Med: <span class="${medCls}">${d.medExp||'N/A'}</span></div>
         </div>
-        <button class="btn btn-xs" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);flex-shrink:0;" onclick="openPin('delDriver','${d.id}')">✕</button>
+        <div style="font-size:11px;color:var(--text3);flex-shrink:0;padding-left:8px;">✎ Edit</div>
       </div>`;
     }).join('');
   }
@@ -3386,6 +3405,48 @@ function startLocationSync() {
       renderMapTrucks();
     }
   }, err => console.warn('Location sync error:', err));
+}
+
+// Edit Driver
+function openEditDriver(driverId) {
+  const d = drivers.find(x=>x.id===driverId);
+  if(!d) return;
+  document.getElementById('ed_id').value    = d.id;
+  document.getElementById('ed_name').value  = d.name||'';
+  document.getElementById('ed_badge').value = d.badge||'';
+  document.getElementById('ed_phone').value = d.phone||'';
+  document.getElementById('ed_dvla').value  = d.dvla||'';
+  document.getElementById('ed_adr').value   = d.adr||'';
+  document.getElementById('ed_adrexp').value= d.adrExp||'';
+  document.getElementById('ed_medexp').value= d.medExp||'';
+  document.getElementById('ed_pin').value   = d.pin||'';
+  document.getElementById('editDriverOverlay').classList.add('open');
+}
+function closeEditDriver() {
+  document.getElementById('editDriverOverlay').classList.remove('open');
+}
+async function saveEditDriver() {
+  const id     = document.getElementById('ed_id').value;
+  const name   = document.getElementById('ed_name').value.trim();
+  const badge  = document.getElementById('ed_badge').value.trim();
+  const adrExp = document.getElementById('ed_adrexp').value;
+  const medExp = document.getElementById('ed_medexp').value;
+  const pin    = document.getElementById('ed_pin').value.trim().toUpperCase();
+  if(!name||!badge||!adrExp||!medExp){ toast('⚠ Fill all required fields','warn'); return; }
+  if(!pin){ toast('⚠ Driver PIN is required','warn'); return; }
+  if(!/^DV\d{3,}$/i.test(pin)){ toast('⚠ PIN must be format DV001, DV002…','warn'); return; }
+  if(drivers.some(d=>d.pin===pin && d.id!==id)){ toast('⚠ That PIN is already assigned to another driver','warn'); return; }
+  const idx = drivers.findIndex(d=>d.id===id);
+  if(idx===-1){ toast('Driver not found','warn'); return; }
+  drivers[idx] = { ...drivers[idx], name, badge,
+    phone: document.getElementById('ed_phone').value.trim(),
+    dvla:  document.getElementById('ed_dvla').value.trim(),
+    adr:   document.getElementById('ed_adr').value.trim(),
+    adrExp, medExp, pin };
+  await saveDriverToFB(drivers[idx]);
+  await sv(); populateDropdowns(); renderSettings();
+  closeEditDriver();
+  toast('✓ Driver '+name+' updated');
 }
 
 // Modals
