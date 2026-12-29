@@ -376,6 +376,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 </div>
 <div class="nav" id="driverNav" style="display:none;">
   <button class="nb active" onclick="go('driver',this)">&#128666; MY TRIPS</button>
+  <button class="nb" onclick="go('fleet',this)">&#128761; FLEET</button>
   <button class="nb" onclick="doLogout()" style="margin-left:auto;">LOGOUT</button>
 </div>
 
@@ -530,11 +531,13 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 
     <div class="card">
       <div class="slabel">Step 3: Supervisor Final Dispatch Approval</div>
+      <div id="driverPendingNotice" style="display:none;background:var(--amber-bg);border:1px solid var(--amber-border);border-radius:var(--rs);padding:10px 12px;font-size:12px;color:var(--amber);margin-bottom:10px;">&#9203; Waiting for driver to accept the load on the driver app…</div>
       <div class="field">
         <label>Authorising Supervisor / Shift Charge *</label>
         <select id="d_sup_sel"><option value="">Select supervisor</option></select>
       </div>
-      <button class="btn btn-orange btn-sm" id="d_sup_btn" onclick="openPin('dispatchSup')" style="width:100%;margin-bottom:8px;">Enter Supervisor PIN to Dispatch</button>
+      <button class="btn btn-orange btn-sm" id="d_sup_btn" onclick="openPin('dispatchSup')" style="width:100%;margin-bottom:8px;opacity:0.4;cursor:not-allowed;" disabled>Enter Supervisor PIN to Dispatch</button>
+      <div id="d_sup_hint" style="font-size:11px;color:var(--text3);text-align:center;margin-bottom:6px;">Driver must accept the load before supervisor can authorise</div>
       <div id="d_sup_confirmed" style="display:none;margin-top:4px;" class="success-box"></div>
     </div>
 
@@ -790,6 +793,13 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   </div>
   <div id="driverWelcome" style="font-size:12px;color:var(--text3);margin-bottom:14px;"></div>
   <div id="driverTripList"></div>
+</div>
+
+<!-- Fleet Screen -->
+<div class="screen" id="screen-fleet">
+  <div class="slabel">Fleet Status</div>
+  <div style="font-size:12px;color:var(--text3);margin-bottom:14px;">All active trucks across the operation</div>
+  <div id="fleetList"></div>
 </div>
 
 <!-- Driver Trip Accept Overlay -->
@@ -1250,14 +1260,15 @@ function renderDriverTrips() {
   }
 
   const statusLabel = {
-    pending_sup:'Awaiting Supervisor', transit:'Authorised — Ready to Load',
-    journey:'On Journey', overdue:'OVERDUE', 'gate-waiting':'At TNET Gate',
-    gate:'Gate Processing', unloading:'Unloading', cleared:'Cleared'
+    pending_sup:'Awaiting Supervisor Sign-off', loading:'Ready — Tap to Accept Load',
+    driver_accepted:'Load Accepted — Awaiting Dispatch',
+    transit:'En Route to TNET', journey:'On Journey', overdue:'OVERDUE',
+    'gate-waiting':'At TNET Gate', gate:'Gate Processing', unloading:'Unloading', cleared:'Cleared'
   };
   list.innerHTML = myTrips.map(t => {
     const sl = statusLabel[t.status] || t.status;
     const isJourney = t.status==='journey';
-    const canAccept = t.status==='transit';
+    const canAccept = t.status==='loading';
     return `<div class="card" style="margin-bottom:10px;padding:14px 16px;cursor:pointer;" onclick="openDriverTrip('${t.id}')">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;">
         <div>
@@ -1280,7 +1291,7 @@ function openDriverTrip(tripId) {
   const acceptBtn = document.getElementById('driverAcceptBtn');
   const pinRow = document.getElementById('driverPinRow');
 
-  const canAccept = t.status === 'transit';
+  const canAccept = t.status === 'loading';
   detail.innerHTML = `
     <div style="margin-bottom:14px;">
       <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">${t.waybill||t.id}</div>
@@ -1315,23 +1326,69 @@ async function acceptTrip(tripId) {
 
   const t = trips.find(x=>x.id===tripId);
   if(!t){ toast('Trip not found','warn'); return; }
-  if(t.status !== 'transit'){ toast('Trip is not in transit status','warn'); return; }
+  if(t.status !== 'loading'){ toast('Trip is not ready for driver acceptance','warn'); return; }
 
-  // Update trip to journey status and record driver device
+  // Record driver device
   const deviceId = localStorage.getItem('ngl_device_id') || ('DEV-'+Date.now());
   localStorage.setItem('ngl_device_id', deviceId);
-  t.status = 'journey';
+  t.status = 'driver_accepted';
+  t.statusAt = new Date().toISOString();
   t.driverAcceptedAt = new Date().toISOString();
   t.driverDeviceId = deviceId;
+  addAct(t.reg+' load accepted by driver '+currentUser.name+' — awaiting supervisor dispatch', t.driverAcceptedAt);
   await saveTripToFB(t);
   await sv();
 
   closeDTripOverlay();
-  toast('✓ Trip accepted — journey started');
+  toast('✓ Load accepted. Supervisor will now authorise dispatch.');
   renderDriverTrips();
 
-  // Start GPS location sharing
-  startDriverLocation(tripId, deviceId);
+  // Notify staff screen to unlock supervisor button
+  unlockSupAfterDriver(tripId);
+}
+
+function renderFleet() {
+  const list = document.getElementById('fleetList');
+  if(!list) return;
+  const activeStatuses = ['transit','loading','driver_accepted','journey','overdue','gate-waiting','gate','unloading'];
+  const activeTrips = trips.filter(t => activeStatuses.includes(t.status));
+
+  if(activeTrips.length === 0){
+    list.innerHTML = '<div style="text-align:center;padding:32px 0;color:var(--text3);font-size:13px;">No active trucks at the moment</div>';
+    return;
+  }
+
+  const statusLabel = {
+    loading:'Loading / Ready', driver_accepted:'Driver Accepted',
+    transit:'En Route', journey:'On Journey', overdue:'OVERDUE',
+    'gate-waiting':'At TNET Gate', gate:'Gate Processing', unloading:'Unloading'
+  };
+  const statusColor = {
+    loading:'var(--blue)', driver_accepted:'var(--green)', transit:'var(--orange)',
+    journey:'var(--orange)', overdue:'var(--red)', 'gate-waiting':'var(--purple)',
+    gate:'var(--purple)', unloading:'var(--green)'
+  };
+
+  list.innerHTML = activeTrips.map(t => {
+    const sl = statusLabel[t.status] || t.status;
+    const col = statusColor[t.status] || 'var(--text3)';
+    const isMe = currentUser && t.driverName && t.driverName.toLowerCase() === currentUser.name.toLowerCase();
+    const tsRaw = t.statusAt || t.loadingAt || t.dispDate;
+    const tsStr = tsRaw ? new Date(tsRaw).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '—';
+    return `<div class="card" style="margin-bottom:10px;padding:14px 16px;${isMe?'border:1px solid var(--orange);':''}">
+      ${isMe ? '<div style="font-size:10px;color:var(--orange);font-weight:700;margin-bottom:6px;">▶ YOUR TRUCK</div>' : ''}
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
+        <div style="font-size:14px;font-weight:700;color:var(--text);">${t.truck||t.reg||'—'}</div>
+        <span style="font-size:10px;padding:3px 8px;border-radius:10px;background:var(--surface);color:${col};border:1px solid ${col};white-space:nowrap;">${sl}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12px;color:var(--text2);">
+        <div><span style="color:var(--text3);">Driver</span><br><b>${t.driverName||'—'}</b></div>
+        <div><span style="color:var(--text3);">Phone</span><br><b>${t.driverPhone||'—'}</b></div>
+        <div><span style="color:var(--text3);">Reg</span><br><b>${t.reg||'—'}</b></div>
+        <div><span style="color:var(--text3);">Since</span><br><b>${tsStr}</b></div>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 function startDriverLocation(tripId, deviceId) {
@@ -1807,6 +1864,7 @@ async function submitDispatch() {
       dispRemarks:v('d_remarks'),
       checklistPassed:clr.passed, checklistFailed:clr.failed,
       status:'pending_sup',
+      statusAt: new Date().toISOString(),
       eta:eta.toISOString(),
       waypoints:{ tarkwa:null, agona:null },
       arrival:null, unloading:null, incidents:[]
@@ -1842,27 +1900,75 @@ async function submitDispatch() {
   }
 }
 
-// Called when supervisor enters PIN - finalises the pending_sup trip
+// Called when supervisor enters PIN - first sign-off (after engineer), sets status to 'loading'
 async function finaliseDispatch(supMember) {
   const tripId = _pendingTripId || (trips.find(t=>t.status==='pending_sup')||{}).id;
-  if(!tripId) { toast('No pending dispatch found','warn'); return; }
+  if(!tripId) {
+    // Maybe driver has already accepted — try finalising journey instead
+    const accepted = trips.find(t=>t.status==='driver_accepted');
+    if(accepted){ await finaliseJourney(supMember, accepted.id); return; }
+    toast('No pending dispatch found','warn'); return;
+  }
   const trip = trips.find(t=>t.id===tripId);
   if(!trip) { toast('Trip not found','warn'); return; }
   trip.supervisor = supMember.name;
   trip.dispSupStamp = { name:supMember.name, time:new Date().toISOString() };
-  trip.status = 'transit';
-  addAct(trip.reg+' DISPATCHED by '+supMember.name+' - en route to TNET', new Date().toISOString());
+  trip.status = 'loading';
+  trip.statusAt = new Date().toISOString();
+  trip.loadingAt = new Date().toISOString();
+  addAct(trip.reg+' authorised by supervisor '+supMember.name+' — awaiting driver acceptance', new Date().toISOString());
+  await saveTripToFB(trip);
+  await sv();
+  updatePills(); populateDropdowns();
+  updatePendingSupBanner();
+  // Show driver pending notice, grey out supervisor button
+  const supBtn = document.getElementById('d_sup_btn');
+  const supHint = document.getElementById('d_sup_hint');
+  const driverNotice = document.getElementById('driverPendingNotice');
+  if(supBtn){ supBtn.disabled=true; supBtn.style.opacity='0.4'; supBtn.style.cursor='not-allowed'; supBtn.textContent='Supervisor PIN Already Entered'; }
+  if(supHint){ supHint.textContent='Supervisor has signed off. Waiting for driver to accept load…'; }
+  if(driverNotice){ driverNotice.style.display='block'; }
+  toast('Supervisor signed off. Waiting for driver to accept on driver app.');
+}
+
+// Called after driver accepts — supervisor final authorisation becomes available
+function unlockSupAfterDriver(tripId) {
+  const supBtn = document.getElementById('d_sup_btn');
+  const supHint = document.getElementById('d_sup_hint');
+  const driverNotice = document.getElementById('driverPendingNotice');
+  // Only unlock if we're still on the same trip's step C
+  const currentPending = _pendingTripId || (trips.find(t=>t.status==='driver_accepted')||{}).id;
+  if(currentPending !== tripId) return;
+  if(supBtn){ supBtn.disabled=false; supBtn.style.opacity=''; supBtn.style.cursor=''; supBtn.textContent='Enter Supervisor PIN to Dispatch'; }
+  if(supHint){ supHint.textContent='Driver has accepted the load. Supervisor can now authorise dispatch.'; supHint.style.color='var(--green)'; }
+  if(driverNotice){ driverNotice.style.display='none'; }
+  toast('Driver accepted the load. Supervisor can now authorise dispatch.');
+}
+
+// Called when supervisor enters PIN after driver accepted — sets status to 'journey'
+async function finaliseJourney(supMember, tripId) {
+  const id = tripId || _pendingTripId || (trips.find(t=>t.status==='driver_accepted')||{}).id;
+  if(!id){ toast('No driver-accepted trip found','warn'); return; }
+  const trip = trips.find(t=>t.id===id);
+  if(!trip){ toast('Trip not found','warn'); return; }
+  trip.dispSupStamp2 = { name:supMember.name, time:new Date().toISOString() };
+  trip.status = 'journey';
+  trip.statusAt = new Date().toISOString();
+  trip.departedAt = new Date().toISOString();
+  addAct(trip.reg+' DISPATCHED by '+supMember.name+' — en route to TNET', new Date().toISOString());
   await saveTripToFB(trip);
   await sv();
   _pendingTripId = null;
   updatePills(); populateDropdowns();
   updatePendingSupBanner();
+  const sc2 = document.getElementById('d_sup_confirmed');
+  if(sc2){ sc2.style.display='block'; sc2.textContent='✓ Dispatched by '+supMember.name+' — BRV en route to TNET'; }
   toast('BRV '+trip.reg+' dispatched. En route to TNET.');
-  resetDispatch();
+  setTimeout(()=>resetDispatch(), 2000);
 }
 
 function updatePendingSupBanner() {
-  const pending = trips.filter(t=>t.status==='pending_sup');
+  const pending = trips.filter(t=>['pending_sup','loading','driver_accepted'].includes(t.status));
   const banner = document.getElementById('pendingSupBanner');
   const list   = document.getElementById('pendingSupList');
   if(!banner) return;
@@ -1985,6 +2091,7 @@ async function submitArrival() {
   };
   trip.bay = bay;
   trip.status = (sc==='Hold'||sc==='Rejected'||sl!=='Intact') ? 'gate-hold' : 'gate';
+  trip.statusAt = new Date().toISOString();
   addAct(`${trip.reg} arrived TNET: ${bay} | Eng: ${eng?eng.name:''}`,adate+'T'+atime);
   await saveTripToFB(trip);
   await sv();
@@ -2065,7 +2172,7 @@ async function submitUnload() {
     trip.arrival.temp=arrTemp;
   }
   // Status: unloading -> cleared
-  trip.status='cleared';
+  trip.status='cleared'; trip.statusAt=new Date().toISOString();
   addAct(`${trip.reg} custody transfer complete: ${massDel.toLocaleString()} kg | ${volCorrected.toFixed(3)} m3`,new Date().toISOString());
   await saveTripToFB(trip);
   await sv();
@@ -2259,7 +2366,7 @@ async function confirmCheckIn() {
   if(!trip)return;
   trip.waypoints[waypoint]=new Date().toISOString();
   if(waypoint==='tnet'){
-    trip.status='gate-waiting';
+    trip.status='gate-waiting'; trip.statusAt=new Date().toISOString();
     addAct(`${trip.reg} arrived at TNET Gate - awaiting duty engineer`,new Date().toISOString());
     toast('TNET gate arrival recorded - duty engineer notified via app');
     renderArrivals();
@@ -2763,10 +2870,17 @@ async function validatePin() {
     if(member.pin!==pinVal){err.textContent='Incorrect PIN';pinVal='';updatePinDots();return;}
     const sup=member;
     const sc2=document.getElementById('d_sup_confirmed');
-    if(sc2){sc2.style.display='block'; sc2.textContent='Supervisor approved: '+sup.name;}
+    if(sc2){sc2.style.display='block'; sc2.textContent='✓ Supervisor PIN accepted: '+sup.name;}
     document.getElementById('pinOverlay').classList.remove('open');
-    toast('Supervisor approved. Dispatching BRV...');
-    setTimeout(()=>finaliseDispatch(sup),400);
+    // Route: if driver already accepted → finalise journey; else first sign-off → set loading
+    const driverAccepted = trips.find(t=>t.status==='driver_accepted');
+    if(driverAccepted){
+      toast('Supervisor approved. Dispatching BRV...');
+      setTimeout(()=>finaliseJourney(sup, driverAccepted.id),400);
+    } else {
+      toast('Supervisor signed off. Waiting for driver to accept...');
+      setTimeout(()=>finaliseDispatch(sup),400);
+    }
 
   } else if(pinCtx==='gateEng'){
     const eng=checkPin(v('a_eng_sel'),['Engineer','Admin'],'Operations Engineer');
@@ -3041,6 +3155,7 @@ function go(name,btn){
   if(name==='settings')renderSettings();
   if(name==='journey')renderJourney();
   if(name==='driver')renderDriverTrips();
+  if(name==='fleet')renderFleet();
   const appEl = document.getElementById('app');
   if(name==='map'){
     if(appEl) appEl.classList.add('map-active');
