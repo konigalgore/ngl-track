@@ -316,6 +316,26 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 <script src='https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js'></script>
 </head>
 <body>
+<!-- ══════════════════════════════════════════
+     LOGIN SCREEN
+══════════════════════════════════════════ -->
+<div id="loginScreen" style="position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;padding:24px;">
+  <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" id="loginLogo" style="height:48px;margin-bottom:20px;object-fit:contain;">
+  <div style="font-size:18px;font-weight:700;color:var(--navy);margin-bottom:4px;">NGL DISPATCH TRACKER</div>
+  <div style="font-size:12px;color:var(--text3);margin-bottom:28px;">Genser Energy Ghana Limited</div>
+  <div style="width:100%;max-width:340px;">
+    <div class="card" style="padding:20px;">
+      <div class="field" style="margin-bottom:14px;">
+        <label style="font-size:12px;font-weight:600;color:var(--text2);display:block;margin-bottom:5px;">Enter your PIN</label>
+        <input type="password" id="loginPin" inputmode="numeric" maxlength="10" placeholder="PIN (staff) or DV001 (driver)" style="width:100%;height:44px;border-radius:var(--rs);border:1px solid var(--border2);background:var(--surface);color:var(--text);font-size:16px;padding:0 12px;font-family:inherit;letter-spacing:2px;" onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <button class="btn btn-orange" onclick="doLogin()" style="width:100%;height:44px;font-size:15px;">Sign In</button>
+      <div id="loginErr" style="color:var(--red);font-size:12px;text-align:center;margin-top:8px;min-height:16px;"></div>
+    </div>
+  </div>
+  <div style="font-size:9px;color:#ccc;margin-top:24px;">Created by Matthew Akobuije</div>
+</div>
+
 <div id="app">
 
 <!-- HEADER -->
@@ -345,7 +365,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 </div>
 
 <!-- NAV -->
-<div class="nav">
+<div class="nav" id="staffNav">
   <button class="nb active" onclick="go('dispatch',this)">DISPATCH</button>
   <button class="nb" onclick="go('journey',this)">JOURNEY</button>
   <button class="nb" onclick="go('arrivals',this)">GATE</button>
@@ -353,6 +373,10 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   <button class="nb" onclick="go('history',this)">HISTORY</button>
   <button class="nb" onclick="go('export',this)">REPORTS</button>
   <button class="nb" onclick="go('map',this)">&#128205; MAP</button>
+</div>
+<div class="nav" id="driverNav" style="display:none;">
+  <button class="nb active" onclick="go('driver',this)">&#128666; MY TRIPS</button>
+  <button class="nb" onclick="doLogout()" style="margin-left:auto;">LOGOUT</button>
 </div>
 
 <div class="body">
@@ -756,6 +780,31 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   </div>
 </div>
 
+<!-- ══════════════════════════════════════════
+     DRIVER SCREEN
+══════════════════════════════════════════ -->
+<div class="screen" id="screen-driver">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+    <div class="slabel" style="margin-bottom:0;">My Assigned Trips</div>
+    <button class="btn btn-xs" onclick="doLogout()" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);">Logout</button>
+  </div>
+  <div id="driverWelcome" style="font-size:12px;color:var(--text3);margin-bottom:14px;"></div>
+  <div id="driverTripList"></div>
+</div>
+
+<!-- Driver Trip Accept Overlay -->
+<div class="overlay" id="driverTripOverlay" onclick="if(event.target===this)closeDTripOverlay()">
+  <div class="sheet">
+    <div class="sheet-hdr"><div class="sheet-title">Trip Details</div><button class="sheet-close" onclick="closeDTripOverlay()">✕</button></div>
+    <div id="driverTripDetail" style="padding:0 4px 8px;"></div>
+    <div id="driverPinRow" class="field" style="margin-top:8px;">
+      <label>Enter your Driver PIN to confirm</label>
+      <input type="password" id="driverConfirmPin" maxlength="10" placeholder="e.g. DV001" style="letter-spacing:2px;" onkeydown="if(event.key==='Enter')document.getElementById('driverAcceptBtn').click()">
+    </div>
+    <button id="driverAcceptBtn" class="btn btn-orange" style="width:100%;margin-top:8px;">Accept Trip &amp; Start Journey</button>
+  </div>
+</div>
+
 <div class="screen" id="screen-settings">
   <div class="slabel">Operations Settings</div>
 
@@ -822,7 +871,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
       <div class="frow"><div class="field"><label>Full Name *</label><input type="text" id="nd_name" placeholder="Full name"></div><div class="field"><label>Badge ID *</label><input type="text" id="nd_badge" placeholder="DRV-001"></div></div>
       <div class="frow"><div class="field"><label>Phone</label><input type="text" id="nd_phone" placeholder="+233 XX XXX XXXX"></div><div class="field"><label>DVLA Hazmat Permit</label><input type="text" id="nd_dvla" placeholder="Permit No."></div></div>
       <div class="frow"><div class="field"><label>ADR Licence No.</label><input type="text" id="nd_adr"></div><div class="field"><label>ADR Expiry *</label><input type="date" id="nd_adrexp"></div></div>
-      <div class="field"><label>Medical Fitness Expiry *</label><input type="date" id="nd_medexp"></div>
+      <div class="frow"><div class="field"><label>Medical Fitness Expiry *</label><input type="date" id="nd_medexp"></div><div class="field"><label>Driver PIN *</label><input type="text" id="nd_pin" placeholder="e.g. DV001" maxlength="10" style="letter-spacing:1px;"></div></div>
       <button class="btn btn-orange" onclick="saveDriver()" style="margin-top:4px;">Save Driver</button>
     </div>
   </div>
@@ -1116,6 +1165,172 @@ async function ld() {
 }
 
 // ═══════════════════════════════════════════
+//  LOGIN / DRIVER MODE
+// ═══════════════════════════════════════════
+let currentUser = null;  // { type:'driver'|'staff', id, name, pin }
+let driverGeoWatch = null;
+
+function doLogin() {
+  const pin = document.getElementById('loginPin').value.trim().toUpperCase();
+  const err = document.getElementById('loginErr');
+  if(!pin){ err.textContent='Enter your PIN'; return; }
+
+  // Driver login: DV-prefixed PIN
+  if(/^DV\d+$/.test(pin)) {
+    const driver = drivers.find(d => d.pin && d.pin.toUpperCase() === pin);
+    if(!driver){ err.textContent='Driver PIN not found'; return; }
+    currentUser = { type:'driver', id:driver.id, name:driver.name, pin:driver.pin };
+    document.getElementById('loginScreen').style.display='none';
+    document.getElementById('staffNav').style.display='none';
+    document.getElementById('driverNav').style.display='flex';
+    // Activate driver screen
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    document.getElementById('screen-driver').classList.add('active');
+    document.querySelectorAll('#driverNav .nb').forEach(b=>b.classList.remove('active'));
+    document.querySelector('#driverNav .nb').classList.add('active');
+    renderDriverTrips();
+    return;
+  }
+
+  // Staff login: numeric PIN
+  const member = staff.find(s => s.pin === pin);
+  if(!member){ err.textContent='PIN not recognised'; return; }
+  currentUser = { type:'staff', id:member.id, name:member.name, pin:member.pin, role:member.role };
+  document.getElementById('loginScreen').style.display='none';
+  document.getElementById('staffNav').style.display='flex';
+  document.getElementById('driverNav').style.display='none';
+}
+
+function doLogout() {
+  currentUser = null;
+  document.getElementById('loginPin').value='';
+  document.getElementById('loginErr').textContent='';
+  document.getElementById('loginScreen').style.display='flex';
+  document.getElementById('staffNav').style.display='none';
+  document.getElementById('driverNav').style.display='none';
+  if(driverGeoWatch){ navigator.geolocation.clearWatch(driverGeoWatch); driverGeoWatch=null; }
+}
+
+function renderDriverTrips() {
+  const welcome = document.getElementById('driverWelcome');
+  const list = document.getElementById('driverTripList');
+  if(!currentUser || currentUser.type !== 'driver'){ list.innerHTML=''; return; }
+  welcome.textContent = 'Welcome, ' + currentUser.name;
+
+  // Find trips assigned to this driver that are active (not cleared/cancelled)
+  const myTrips = trips.filter(t =>
+    t.driver && t.driver.toLowerCase() === currentUser.name.toLowerCase() &&
+    !['cleared','cancelled'].includes(t.status)
+  );
+
+  if(myTrips.length === 0){
+    list.innerHTML='<div style="text-align:center;padding:32px 0;color:var(--text3);font-size:13px;">No active trips assigned to you</div>';
+    return;
+  }
+
+  const statusLabel = {
+    pending_sup:'Awaiting Supervisor', transit:'Authorised — Ready to Load',
+    journey:'On Journey', overdue:'OVERDUE', 'gate-waiting':'At TNET Gate',
+    gate:'Gate Processing', unloading:'Unloading', cleared:'Cleared'
+  };
+  list.innerHTML = myTrips.map(t => {
+    const sl = statusLabel[t.status] || t.status;
+    const isJourney = t.status==='journey';
+    const canAccept = t.status==='transit';
+    return `<div class="card" style="margin-bottom:10px;padding:14px 16px;cursor:pointer;" onclick="openDriverTrip('${t.id}')">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:3px;">${t.waybill||t.id}</div>
+          <div style="font-size:11px;color:var(--text3);">${t.product||''} · ${t.truck||''}</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px;">${t.date||''}</div>
+        </div>
+        <span style="font-size:10px;padding:3px 8px;border-radius:10px;background:${isJourney?'var(--blue-bg)':'var(--surface)'};color:${isJourney?'var(--blue)':'var(--text3)'};border:1px solid ${isJourney?'var(--blue-border)':'var(--border2)'};white-space:nowrap;">${sl}</span>
+      </div>
+      ${canAccept?'<div style="font-size:11px;color:var(--orange);margin-top:8px;font-weight:600;">▶ Tap to accept & start journey</div>':''}
+    </div>`;
+  }).join('');
+}
+
+function openDriverTrip(tripId) {
+  const t = trips.find(x=>x.id===tripId);
+  if(!t) return;
+  const ov = document.getElementById('driverTripOverlay');
+  const detail = document.getElementById('driverTripDetail');
+  const acceptBtn = document.getElementById('driverAcceptBtn');
+  const pinRow = document.getElementById('driverPinRow');
+
+  const canAccept = t.status === 'transit';
+  detail.innerHTML = `
+    <div style="margin-bottom:14px;">
+      <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">${t.waybill||t.id}</div>
+      <div class="kv-row"><span class="kv-label">Date</span><span class="kv-val">${t.date||'—'}</span></div>
+      <div class="kv-row"><span class="kv-label">Product</span><span class="kv-val">${t.product||'—'}</span></div>
+      <div class="kv-row"><span class="kv-label">Truck</span><span class="kv-val">${t.truck||'—'}</span></div>
+      <div class="kv-row"><span class="kv-label">Load Mass</span><span class="kv-val">${t.loadMass?t.loadMass+' kg':'—'}</span></div>
+      <div class="kv-row"><span class="kv-label">Status</span><span class="kv-val">${t.status||'—'}</span></div>
+    </div>`;
+
+  if(canAccept){
+    pinRow.style.display='block';
+    acceptBtn.style.display='block';
+    document.getElementById('driverConfirmPin').value='';
+    acceptBtn.onclick = () => acceptTrip(tripId);
+  } else {
+    pinRow.style.display='none';
+    acceptBtn.style.display='none';
+  }
+
+  ov.classList.add('active');
+}
+
+function closeDTripOverlay() {
+  document.getElementById('driverTripOverlay').classList.remove('active');
+}
+
+async function acceptTrip(tripId) {
+  const pin = document.getElementById('driverConfirmPin').value.trim().toUpperCase();
+  if(!pin){ toast('Enter your PIN to confirm','warn'); return; }
+  if(!currentUser || pin !== currentUser.pin.toUpperCase()){ toast('PIN incorrect','warn'); return; }
+
+  const t = trips.find(x=>x.id===tripId);
+  if(!t){ toast('Trip not found','warn'); return; }
+  if(t.status !== 'transit'){ toast('Trip is not in transit status','warn'); return; }
+
+  // Update trip to journey status and record driver device
+  const deviceId = localStorage.getItem('ngl_device_id') || ('DEV-'+Date.now());
+  localStorage.setItem('ngl_device_id', deviceId);
+  t.status = 'journey';
+  t.driverAcceptedAt = new Date().toISOString();
+  t.driverDeviceId = deviceId;
+  await saveTripToFB(t);
+  await sv();
+
+  closeDTripOverlay();
+  toast('✓ Trip accepted — journey started');
+  renderDriverTrips();
+
+  // Start GPS location sharing
+  startDriverLocation(tripId, deviceId);
+}
+
+function startDriverLocation(tripId, deviceId) {
+  if(!navigator.geolocation){ toast('GPS not available on this device','warn'); return; }
+  if(driverGeoWatch) navigator.geolocation.clearWatch(driverGeoWatch);
+
+  driverGeoWatch = navigator.geolocation.watchPosition(
+    pos => {
+      const loc = { tripId, deviceId, lat: pos.coords.latitude, lng: pos.coords.longitude,
+                    accuracy: pos.coords.accuracy, ts: Date.now() };
+      if(db){
+        db.collection('locations').doc(deviceId).set(loc).catch(e=>console.warn('Location err:',e));
+      }
+    },
+    err => console.warn('GPS error:', err),
+    { enableHighAccuracy:true, maximumAge:10000, timeout:15000 }
+  );
+}
+
+// ═══════════════════════════════════════════
 //  INIT
 // ═══════════════════════════════════════════
 window.onload = async function() {
@@ -1159,6 +1374,10 @@ window.onload = async function() {
     const v=localStorage.getItem('ngl_'+id); if(v) document.getElementById(id).value=v;
   });
   setProd('Propane');
+  // Show login screen on startup — hide the app navs
+  document.getElementById('staffNav').style.display='none';
+  document.getElementById('driverNav').style.display='none';
+  document.getElementById('loginScreen').style.display='flex';
 };
 
 // ═══════════════════════════════════════════
@@ -2359,7 +2578,7 @@ function renderSettings() {
         <div class="avatar">${initials}</div>
         <div class="person-info">
           <div class="person-name">${d.name}</div>
-          <div class="person-meta">${d.badge} · ${d.phone||'N/A'}</div>
+          <div class="person-meta">${d.badge} · ${d.phone||'N/A'} · PIN: ${d.pin||'not set'}</div>
           <div class="person-meta">ADR: <span class="${adrCls}">${d.adrExp||'N/A'}</span> · Med: <span class="${medCls}">${d.medExp||'N/A'}</span></div>
         </div>
         <button class="btn btn-xs" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);flex-shrink:0;" onclick="openPin('delDriver','${d.id}')">✕</button>
@@ -2408,13 +2627,16 @@ function applySettings() {
 //  DRIVER / STAFF MANAGEMENT
 // ═══════════════════════════════════════════
 async function saveDriver() {
-  const name=v('nd_name'),badge=v('nd_badge'),adrExp=v('nd_adrexp'),medExp=v('nd_medexp');
+  const name=v('nd_name'),badge=v('nd_badge'),adrExp=v('nd_adrexp'),medExp=v('nd_medexp'),pin=v('nd_pin').trim().toUpperCase();
   if(!name||!badge||!adrExp||!medExp){toast('⚠ Fill all required fields','warn');return;}
-  const newDriver={id:'DRV-'+Date.now(),name,badge,phone:v('nd_phone'),dvla:v('nd_dvla'),adr:v('nd_adr'),adrExp,medExp};
+  if(!pin){toast('⚠ Driver PIN is required','warn');return;}
+  if(!/^DV\d{3,}$/i.test(pin)){toast('⚠ PIN must be format DV001, DV002…','warn');return;}
+  if(drivers.some(d=>d.pin===pin)){toast('⚠ That PIN is already assigned to another driver','warn');return;}
+  const newDriver={id:'DRV-'+Date.now(),name,badge,phone:v('nd_phone'),dvla:v('nd_dvla'),adr:v('nd_adr'),adrExp,medExp,pin};
   drivers.push(newDriver);
   await saveDriverToFB(newDriver);
   await sv();populateDropdowns();renderSettings();
-  ['nd_name','nd_badge','nd_phone','nd_dvla','nd_adr','nd_adrexp','nd_medexp'].forEach(id=>document.getElementById(id).value='');
+  ['nd_name','nd_badge','nd_phone','nd_dvla','nd_adr','nd_adrexp','nd_medexp','nd_pin'].forEach(id=>document.getElementById(id).value='');
   closeADd();toast('✓ Driver '+name+' added');
 }
 
@@ -2796,6 +3018,7 @@ function go(name,btn){
   if(name==='history')renderHistory();
   if(name==='settings')renderSettings();
   if(name==='journey')renderJourney();
+  if(name==='driver')renderDriverTrips();
   const appEl = document.getElementById('app');
   if(name==='map'){
     if(appEl) appEl.classList.add('map-active');
