@@ -1212,8 +1212,8 @@ function getTnetCheckResult() {
 const CHECKLIST = [
   { id:'cl1',  label:'Relief valve sealed and operational', note:'Check for signs of venting' },
   { id:'cl2',  label:'Safety valve certification valid',    note:'Check plate/certificate date' },
-  { id:'cl3',  label:'ADR dangerous goods placards fitted', note:'Correct class for product' },
-  { id:'cl4',  label:'Fire extinguishers present & charged',note:'Min. 2 units per ADR regs' },
+  { id:'cl3',  label:'Transport Documents Complete',        note:'Waybill, NPA Permit and MSDS all present' },
+  { id:'cl4',  label:'Fire extinguishers present & charged',note:'Min. 2 units required' },
   { id:'cl5',  label:'Emergency shut-off valve operational',note:'Test actuation before departure' },
   { id:'cl6',  label:'Hose and coupling condition OK',      note:'No cracks, corrosion or leaks' },
   { id:'cl7',  label:'Brakes tested & functional',          note:'Service and parking brake' },
@@ -1297,6 +1297,10 @@ function checkDispatchReady() {
 // ─── Pass checklist, reveal loading form ───
 function passChecklistToLoading() {
   const clr = getChecklistResult();
+  if(clr.incomplete > 0) {
+    toast('Incomplete checklist: ' + clr.incomplete + ' item(s) not yet answered', 'warn');
+    return;
+  }
   if(clr.failed.length > 0) {
     showChecklistReject(clr.failed);
     return;
@@ -3167,5 +3171,6 @@ function closeADd(){document.getElementById('addDriverOverlay').classList.remove
 function closeAS(e){if(e.target===document.getElementById('addStaffOverlay'))closeASd();}
 function closeASd(){document.getElementById('addStaffOverlay').classList.remove('open');}
 </script>
+<div style="text-align:center;font-size:9px;color:#bbb;padding:6px 0 10px;letter-spacing:0.03em;">Created by Matthew Akobuije</div>
 </body>
 </html>
