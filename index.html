@@ -267,6 +267,29 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   .body{padding-bottom:20px;}
   .screen{padding:18px 22px 10px;}
 }
+
+/* ── MAP SCREEN ── */
+#screen-map{padding:0;display:none;flex-direction:column;height:100%;overflow:hidden;}
+#screen-map.active{display:flex !important;}
+#mapContainer{flex:1;position:relative;min-height:0;overflow:hidden;}
+#nglMap{position:absolute;top:0;left:0;right:0;bottom:0;}
+/* When map is active, suppress .body scrolling and remove its padding */
+#app.map-active .body{overflow:hidden !important;padding-bottom:0 !important;display:flex;flex-direction:column;}
+.map-pill-bar{position:absolute;top:10px;left:10px;right:10px;z-index:10;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none;}
+.map-pill{font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;pointer-events:all;border:none;cursor:pointer;font-family:inherit;}
+.map-pill-info{background:var(--navy);color:#fff;pointer-events:none;}
+.map-truck-popup .mapboxgl-popup-content{background:var(--navy);color:#fff;border-radius:10px;padding:12px 14px;font-family:-apple-system,'SF Pro Text','Segoe UI',sans-serif;min-width:180px;box-shadow:0 4px 20px rgba(0,0,0,0.4);}
+.map-truck-popup .mapboxgl-popup-tip{border-top-color:var(--navy);}
+.map-bottom-bar{background:var(--navy);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 10px);flex-shrink:0;border-top:1px solid rgba(255,255,255,0.1);}
+.map-bottom-scroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;}
+.map-bottom-scroll::-webkit-scrollbar{display:none;}
+.map-truck-chip{background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:7px 11px;flex-shrink:0;cursor:pointer;transition:background 0.15s;}
+.map-truck-chip:active{background:rgba(255,255,255,0.2);}
+.map-truck-chip-reg{font-size:13px;font-weight:700;color:#fff;}
+.map-truck-chip-sub{font-size:10px;color:#85B7EB;margin-top:1px;}
+.map-share-btn{width:100%;height:44px;border-radius:var(--rs);border:1px solid rgba(255,255,255,0.25);background:rgba(255,255,255,0.1);color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;margin-top:8px;transition:background 0.15s;}
+.map-share-btn.active{background:var(--orange);border-color:var(--orange);}
+.map-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:rgba(255,255,255,0.5);font-size:14px;text-align:center;padding:32px;}
 </style>
 <script>
 // Load Firebase SDK — non-blocking, app works without it
@@ -289,6 +312,8 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   document.head.appendChild(s1);
 })();
 </script>
+<link href='https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css' rel='stylesheet' />
+<script src='https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js'></script>
 </head>
 <body>
 <div id="app">
@@ -311,7 +336,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
       </div>
     </div>
     <div class="hdr-title">NGL DISPATCH TRACKER</div>
-    <div class="hdr-sub">Prestea GCP to TNET Operations</div>
+    <div class="hdr-sub">Prestea GPP to TNET Operations</div>
   <div class="pills">
     <div class="pill pill-g" id="pTransit">0 In Transit</div>
     <div class="pill pill-a" id="pGate">0 At Gate</div>
@@ -327,6 +352,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   <button class="nb" onclick="go('dashboard',this)">DASH</button>
   <button class="nb" onclick="go('history',this)">HISTORY</button>
   <button class="nb" onclick="go('export',this)">REPORTS</button>
+  <button class="nb" onclick="go('map',this)">&#128205; MAP</button>
 </div>
 
 <div class="body">
@@ -350,13 +376,13 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
       <div style="width:9px;height:9px;border-radius:50%;background:var(--orange);flex-shrink:0;"></div>
     </div>
     <div style="flex:1;">
-      <div style="font-size:13px;font-weight:600;">Prestea Gas Conditioning Plant</div>
+      <div style="font-size:13px;font-weight:600;">Prestea Gas Processing Plant</div>
       <div style="font-size:11px;color:var(--text3);margin-top:1px;">Western Region, Ghana</div>
       <div style="height:7px;"></div>
       <div style="font-size:13px;font-weight:600;">Takoradi NGL Terminal (TNET)</div>
       <div style="font-size:11px;color:var(--text3);margin-top:1px;">Western Region, Takoradi</div>
     </div>
-    <div style="font-size:12px;font-weight:700;color:var(--orange);background:#fff3e8;padding:4px 9px;border-radius:8px;white-space:nowrap;">145 km  |  6 hrs</div>
+    <div style="font-size:12px;font-weight:700;color:var(--orange);background:#fff3e8;padding:4px 9px;border-radius:8px;white-space:nowrap;">145 km</div>
   </div>
 
   <!-- STEP A: Vehicle, Driver, Checklist -->
@@ -405,7 +431,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
       <div id="d_eng_confirmed" style="display:none;margin-top:4px;" class="success-box"></div>
     </div>
 
-    <button class="btn btn-orange" id="checklistPassBtn" onclick="passChecklistToLoading()" style="margin-bottom:4px;opacity:0.35;cursor:not-allowed;" disabled>Checklist Passed &#8212; Proceed to Loading</button>
+    <button class="btn btn-orange" id="checklistPassBtn" onclick="passChecklistToLoading()" style="margin-bottom:4px;opacity:0.35;cursor:not-allowed;" disabled>Checklist Passed: Proceed to Loading</button>
     <div id="checklistHint" style="font-size:12px;color:var(--text3);text-align:center;margin-bottom:14px;min-height:18px;"></div>
   </div>
 
@@ -625,20 +651,20 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 <div class="screen" id="screen-dashboard">
   <div class="slabel" id="dashDate">Today</div>
   <div class="sgrid">
-    <div class="scard"><div class="sval" id="st1">0</div><div class="slbl">Dispatched Today</div><div class="ssub" id="st1s">—</div></div>
+    <div class="scard"><div class="sval" id="st1">0</div><div class="slbl">Dispatched Today</div><div class="ssub" id="st1s">0 kg</div></div>
     <div class="scard"><div class="sval" id="st2">0</div><div class="slbl">Received at TNET</div><div class="ssub">Cleared</div></div>
-    <div class="scard"><div class="sval" id="st3">0</div><div class="slbl">Propane Loads</div><div class="ssub" id="st3s">—</div></div>
-    <div class="scard"><div class="sval" id="st4">0</div><div class="slbl">Butane Loads</div><div class="ssub" id="st4s">—</div></div>
+    <div class="scard"><div class="sval" id="st3">0</div><div class="slbl">Propane Loads</div><div class="ssub" id="st3s">0 kg</div></div>
+    <div class="scard"><div class="sval" id="st4">0</div><div class="slbl">Butane Loads</div><div class="ssub" id="st4s">0 kg</div></div>
   </div>
   <div class="card">
     <div class="slabel">Custody Transfer: Today</div>
     <table class="rtable">
-      <tr><td style="color:var(--text2)">Total dispatched (gross)</td><td id="rt1">—</td></tr>
-      <tr><td style="color:var(--text2)">Total received (post-discharge)</td><td id="rt2">—</td></tr>
-      <tr><td style="color:var(--text2)">Net product delivered</td><td id="rt3">—</td></tr>
-      <tr><td style="color:var(--text2)">Volume delivered (m³)</td><td id="rt4">—</td></tr>
-      <tr><td style="font-weight:700">Mass variance</td><td id="rt5" class="var-ok">—</td></tr>
-      <tr><td style="font-weight:700">Flow meter variance</td><td id="rt6" class="var-ok">—</td></tr>
+      <tr><td style="color:var(--text2)">Total dispatched (gross)</td><td id="rt1">N/A</td></tr>
+      <tr><td style="color:var(--text2)">Total received (post-discharge)</td><td id="rt2">N/A</td></tr>
+      <tr><td style="color:var(--text2)">Net product delivered</td><td id="rt3">N/A</td></tr>
+      <tr><td style="color:var(--text2)">Volume delivered (m³)</td><td id="rt4">N/A</td></tr>
+      <tr><td style="font-weight:700">Mass variance</td><td id="rt5" class="var-ok">N/A</td></tr>
+      <tr><td style="font-weight:700">Flow meter variance</td><td id="rt6" class="var-ok">N/A</td></tr>
     </table>
   </div>
   <div class="card">
@@ -707,6 +733,29 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 <!-- ══════════════════════════════════════════
      SETTINGS
 ══════════════════════════════════════════ -->
+<!-- ══════════════════════════════════════════
+     MAP SCREEN
+══════════════════════════════════════════ -->
+<div class="screen" id="screen-map">
+  <div id="mapContainer">
+    <div id="nglMap"></div>
+    <!-- Pill info bar -->
+    <div class="map-pill-bar">
+      <span class="map-pill map-pill-info" id="mapTruckCount">0 trucks on road</span>
+      <span class="map-pill map-pill-info" id="mapLastUpdate" style="display:none;"></span>
+    </div>
+  </div>
+  <!-- Bottom truck list + share button -->
+  <div class="map-bottom-bar">
+    <div class="map-bottom-scroll" id="mapTruckChips">
+      <div style="color:rgba(255,255,255,0.45);font-size:12px;padding:8px 4px;">No active trucks</div>
+    </div>
+    <button class="map-share-btn" id="mapShareBtn" onclick="toggleLocationSharing()">
+      &#128205; Share My Location (Driver Mode)
+    </button>
+  </div>
+</div>
+
 <div class="screen" id="screen-settings">
   <div class="slabel">Operations Settings</div>
 
@@ -851,7 +900,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
     <div style="font-size:14px;color:rgba(255,255,255,0.85);margin-bottom:6px;" id="csReg"></div>
     <div style="font-size:13px;color:rgba(255,255,255,0.7);margin-bottom:20px;" id="csDetails"></div>
     <div style="background:rgba(255,255,255,0.18);border-radius:var(--rs);padding:14px;text-align:left;margin-bottom:20px;" id="csSummary"></div>
-    <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:6px;">BRV cleared to return to Prestea GCP</div>
+    <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:6px;">BRV cleared to return to Prestea GPP</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.7);margin-bottom:24px;">Record saved to Firebase. Trip moved to History.</div>
     <button class="btn" onclick="closeCustodySuccess()" style="background:#fff;color:var(--green);font-weight:700;border:none;width:100%;height:48px;border-radius:var(--rs);font-size:16px;">Close</button>
   </div>
@@ -1886,13 +1935,13 @@ function renderJourney() {
       </div>
       ${overdue?`<div class="overdue-banner">⚠ BRV overdue - contact driver immediately</div>`:''}
       <button id="wpt-t-${t.id}" class="wpt-btn ${tDone?'done':tUnlocked?'unlocked':''}" onclick="checkIn('${t.id}','tarkwa')" ${tDone||!tUnlocked?'disabled':''}>
-        ${tDone?'✓ Tarkwa checked in: '+fmtTime(t.waypoints.tarkwa):tUnlocked?'📍 Tap to Check In: Tarkwa':'🔒 Tarkwa checkpoint'}
+        ${tDone?'Checked in: Tarkwa '+fmtTime(t.waypoints.tarkwa):tUnlocked?'Check In: Tarkwa':'Tarkwa checkpoint'}
       </button>
       <button id="wpt-a-${t.id}" class="wpt-btn ${aDone?'done':aUnlocked?'unlocked':''}" onclick="checkIn('${t.id}','agona')" ${aDone||!aUnlocked?'disabled':''}>
-        ${aDone?'✓ Agona Nkwanta: '+fmtTime(t.waypoints.agona):aUnlocked?'Tap to Check In: Agona Nkwanta':'Agona Nkwanta Checkpoint'}
+        ${aDone?'Checked in: Agona '+fmtTime(t.waypoints.agona):aUnlocked?'Tap to Check In: Agona Nkwanta':'Agona Nkwanta Checkpoint'}
       </button>
       <button id="wpt-g-${t.id}" class="wpt-btn ${gDone?'done':gUnlocked?'unlocked':''}" onclick="checkIn('${t.id}','tnet')" ${gDone||!gUnlocked?'disabled':''}>
-        ${gDone?'✓ TNET Gate: Arrived '+(t.waypoints.tnet&&!isNaN(new Date(t.waypoints.tnet))?fmtTime(t.waypoints.tnet):''):gUnlocked?'Tap to Check In: TNET Gate':'TNET Gate Checkpoint'}
+        ${gDone?'Arrived TNET Gate: '+(t.waypoints.tnet&&!isNaN(new Date(t.waypoints.tnet))?fmtTime(t.waypoints.tnet):''):gUnlocked?'Tap to Check In: TNET Gate':'TNET Gate Checkpoint'}
       </button>
       <div style="margin-top:10px;display:flex;justify-content:flex-end;">
         <button class="btn-xs btn btn-outline" style="color:rgba(255,255,255,0.7);border-color:rgba(255,255,255,0.25);background:rgba(255,255,255,0.07);" onclick="openDelayReport('${t.id}')">&#9888; Report Delay</button>
@@ -1990,7 +2039,7 @@ function cancelCheckIn() {
 
 
 function startRealtimeSync() {
-  if(!db) { console.log('Offline mode — realtime sync disabled'); return; }
+  if(!db) { console.log('Offline mode: realtime sync disabled'); return; }
   // Listen for trip changes in real-time
   db.collection('trips').orderBy('dispDate','desc').onSnapshot(snapshot=>{
     // Deduplicate by id using Map (last write wins)
@@ -2004,10 +2053,13 @@ function startRealtimeSync() {
     const screen = active.textContent.trim();
     updatePendingSupBanner();
     if(screen==='JOURNEY') renderJourney();
+    const ms2=document.getElementById('screen-map');if(ms2&&ms2.classList.contains('active'))renderMapTrucks();
     if(screen==='GATE') renderArrivals();
     if(screen==='DASH') renderDashboard();
     if(screen==='HISTORY') renderHistory();
   }, err=>console.warn('Realtime sync error:',err));
+  // Also sync GPS locations
+  startLocationSync();
 }
 
 function startOverdueCheck() {
@@ -2105,10 +2157,10 @@ function renderDashboard() {
   document.getElementById('rt3').textContent=nd.toLocaleString()+' kg';
   document.getElementById('rt4').textContent=vol.toFixed(3)+' m³';
   const rt5=document.getElementById('rt5');
-  rt5.textContent=dg?mVar.toLocaleString()+' kg ('+mVarPct+'%)':'—';
+  rt5.textContent=dg?mVar.toLocaleString()+' kg ('+mVarPct+'%)':'N/A';
   rt5.className=parseFloat(mVarPct)>settings.varPct?'var-bad':'var-ok';
   const rt6=document.getElementById('rt6');
-  rt6.textContent=recv.length?fvar.toFixed(2)+'% avg':'—';
+  rt6.textContent=recv.length?fvar.toFixed(2)+'% avg':'N/A';
   rt6.className=fvar>settings.varPct?'var-bad':'var-ok';
 
   // Incidents
@@ -2155,7 +2207,7 @@ function renderHistory() {
   list.innerHTML=Object.keys(groups).sort((a,b)=>b.localeCompare(a)).map(d=>{
     const lbl=fmtDateLabel(d);
     return `<div style="margin-bottom:4px;">
-      <div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.8px;padding:5px 0 8px;">${lbl} — ${groups[d].length} trip${groups[d].length>1?'s':''}</div>
+      <div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.8px;padding:5px 0 8px;">${lbl}: ${groups[d].length} trip${groups[d].length>1?'s':''}</div>
       ${groups[d].map(t=>tripCardHTML(t)).join('')}
     </div>`;
   }).join('');
@@ -2169,9 +2221,9 @@ function showDetail(id) {
   document.getElementById('dmTitle').textContent=t.reg+': '+t.product;
   let h=`<div class="slabel">Dispatch Record</div>
   <div class="card-sm" style="padding:12px;margin-bottom:10px;">
-    ${dr('Waybill',t.waybill)}${dr('NPA Manifest',t.manifest||'—')}
+    ${dr('Waybill',t.waybill)}${dr('NPA Manifest',t.manifest||'N/A')}
     ${dr('Driver',t.driverName+' ('+t.driverBadge+')')}
-    ${dr('Phone',t.driverPhone||'—')}${dr('Product',t.product)}
+    ${dr('Phone',t.driverPhone||'N/A')}${dr('Product',t.product)}
     ${dr('Tare',t.tare.toLocaleString()+' kg')}${dr('Gross',t.gross.toLocaleString()+' kg')}
     ${dr('Net Load',t.net.toLocaleString()+' kg')}${dr('Volume',t.volumeM3+' m³')}
     ${dr('Tank Pressure',t.pressure+' bar')}${dr('Ref Temp',t.refTemp+'°C')}
@@ -2195,9 +2247,9 @@ function showDetail(id) {
   if(t.arrival){
     h+=`<div class="slabel">Gate Entry Record</div>
     <div class="card-sm" style="padding:12px;margin-bottom:10px;">
-      ${dr('Driver Tapped In',t.waypoints.tnet&&!isNaN(new Date(t.waypoints.tnet))?fmtTime(t.waypoints.tnet):'—')}
+      ${dr('Driver Tapped In',t.waypoints.tnet&&!isNaN(new Date(t.waypoints.tnet))?fmtTime(t.waypoints.tnet):'Not yet')}
       ${dr('Gate Entry Recorded',t.arrival.date+' at '+t.arrival.time)}
-      ${dr('Assigned Bay',t.bay||'—')}
+      ${dr('Assigned Bay',t.bay||'N/A')}
       ${dr('Weigh-bridge Tare',t.arrival.tare.toLocaleString()+' kg')}
       ${dr('Tare Variance',(t.arrival.tare-t.tare).toLocaleString()+' kg')}
       ${dr('Screening',t.arrival.screening)}${dr('Seal Check',t.arrival.seal)}
@@ -2220,7 +2272,7 @@ function showDetail(id) {
       ${dr('Volume (mass basis)',u.volFromMass+' m³')}
       ${dr('Volume (temp corrected)',u.volCorrected+' m³')}
       <div class="drow"><span class="drow-label">Flow meter variance</span><span class="drow-val ${u.flowVariancePct>settings.varPct?'var-bad':'var-ok'}">${u.flowVariancePct}%</span></div>
-      ${dr('Operator',u.operator||'—')}
+      ${dr('Operator',u.operator||'N/A')}
       ${u.remarks?dr('Remarks',u.remarks):''}
     </div>`;
   }
@@ -2303,8 +2355,8 @@ function renderSettings() {
         <div class="avatar">${initials}</div>
         <div class="person-info">
           <div class="person-name">${d.name}</div>
-          <div class="person-meta">${d.badge} · ${d.phone||'—'}</div>
-          <div class="person-meta">ADR: <span class="${adrCls}">${d.adrExp||'—'}</span> · Med: <span class="${medCls}">${d.medExp||'—'}</span></div>
+          <div class="person-meta">${d.badge} · ${d.phone||'N/A'}</div>
+          <div class="person-meta">ADR: <span class="${adrCls}">${d.adrExp||'N/A'}</span> · Med: <span class="${medCls}">${d.medExp||'N/A'}</span></div>
         </div>
         <button class="btn btn-xs" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);flex-shrink:0;" onclick="openPin('delDriver','${d.id}')">✕</button>
       </div>`;
@@ -2320,7 +2372,7 @@ function renderSettings() {
         <div class="avatar" style="background:var(--purple-bg);color:var(--purple);">${initials}</div>
         <div class="person-info">
           <div class="person-name">${s.name}</div>
-          <div class="person-meta">${s.role} · ${s.id_num||'—'}</div>
+          <div class="person-meta">${s.role} · ${s.id_num||'N/A'}</div>
         </div>
         <button class="btn btn-xs" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);flex-shrink:0;" onclick="openPin('delStaff','${s.id}')">✕</button>
       </div>`;
@@ -2603,7 +2655,7 @@ function expPrint() {
   td{padding:4px 7px;border-bottom:1px solid #ddd;}tr:nth-child(even){background:#f9f9f9;}
   .footer{margin-top:16px;font-size:9px;color:#888;}</style></head><body>
   <h1>Genser Energy Ghana Limited | NGL Track Operations Report</h1>
-  <h2>Prestea GCP to Takoradi NGL Terminal · Generated: ${new Date().toLocaleString('en-GB')}</h2>
+  <h2>Prestea GPP to Takoradi NGL Terminal · Generated: ${new Date().toLocaleString('en-GB')}</h2>
   <table><thead><tr>
     <th>Date</th><th>BRV</th><th>Waybill</th><th>Driver</th><th>Product</th>
     <th>Tare kg</th><th>Gross kg</th><th>Net kg</th><th>Vol m³</th>
@@ -2719,6 +2771,10 @@ async function clearAll(){
 //  NAV
 // ═══════════════════════════════════════════
 function go(name,btn){
+  // Clear map refresh if leaving map tab
+  if(name !== 'map' && mapRefreshInterval){
+    clearInterval(mapRefreshInterval); mapRefreshInterval=null;
+  }
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.nb').forEach(b=>b.classList.remove('active'));
   // reset settings gear highlight
@@ -2736,6 +2792,373 @@ function go(name,btn){
   if(name==='history')renderHistory();
   if(name==='settings')renderSettings();
   if(name==='journey')renderJourney();
+  const appEl = document.getElementById('app');
+  if(name==='map'){
+    if(appEl) appEl.classList.add('map-active');
+    // Initialise map on first visit (Mapbox needs the container to be visible)
+    setTimeout(()=>{
+      initMap();
+      if(nglMap && mapInitialised) { nglMap.resize(); renderMapTrucks(); }
+      else if(nglMap) nglMap.once('load', ()=>{ nglMap.resize(); renderMapTrucks(); });
+    }, 100);
+    // Start auto-refresh every 30s while map is visible
+    if(mapRefreshInterval) clearInterval(mapRefreshInterval);
+    mapRefreshInterval = setInterval(()=>{
+      const ms=document.getElementById('screen-map');
+      if(ms&&ms.classList.contains('active')) renderMapTrucks();
+      else { clearInterval(mapRefreshInterval); mapRefreshInterval=null; }
+    }, 30000);
+  } else {
+    if(appEl) appEl.classList.remove('map-active');
+    // Leaving map tab - stop auto-refresh
+    if(mapRefreshInterval){ clearInterval(mapRefreshInterval); mapRefreshInterval=null; }
+  }
+}
+
+
+// ═══════════════════════════════════════════
+//  MAP — MAPBOX GL JS
+// ═══════════════════════════════════════════
+const MAPBOX_TOKEN = 'pk.eyJ1IjoibWF0LW53YW5rIiwiYSI6ImNtdW44cWhrYzA1engyd3M4aGhkNXI0dzcifQ.kDITdxcqBe7yyRLXAoBjpw';
+
+// Key coordinates
+const GCP_COORD   = [-2.1437, 5.4372];  // Prestea GPP
+const TNET_COORD  = [-1.7833, 4.9016];  // Takoradi TNET
+const TARKWA_COORD= [-1.9944, 5.2986];  // Tarkwa
+const AGONA_COORD = [-1.8722, 5.4978];  // Agona Nkwanta
+
+// Route waypoints in order (Prestea → Tarkwa → Agona → Takoradi)
+const ROUTE_COORDS = [GCP_COORD, TARKWA_COORD, AGONA_COORD, TNET_COORD];
+
+let nglMap = null;
+let mapInitialised = false;
+let mapMarkers = {};       // tripId -> marker
+let mapPopups  = {};       // tripId -> popup
+let locationWatchId = null;
+let locationSharing = false;
+let mapRefreshInterval = null;
+
+// Status colour for truck dot
+function truckColour(status) {
+  if(status === 'overdue')      return '#e24b4a';
+  if(status === 'pending_sup')  return '#f0c870';
+  if(status === 'gate-waiting') return '#f0c870';
+  return '#4ade80'; // on time / transit / journey
+}
+
+function initMap() {
+  if(mapInitialised) return;
+  mapboxgl.accessToken = MAPBOX_TOKEN;
+  nglMap = new mapboxgl.Map({
+    container: 'nglMap',
+    style: 'mapbox://styles/mapbox/dark-v11',
+    center: [-1.96, 5.18],   // Centre between Prestea and Takoradi
+    zoom: 8.5,
+    attributionControl: false
+  });
+
+  nglMap.addControl(new mapboxgl.NavigationControl({showCompass:false}), 'bottom-right');
+  nglMap.addControl(new mapboxgl.AttributionControl({compact:true}), 'bottom-right');
+
+  nglMap.on('load', () => {
+    // ── Draw the route line ──
+    nglMap.addSource('route', {
+      type: 'geojson',
+      data: {
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: ROUTE_COORDS }
+      }
+    });
+    nglMap.addLayer({
+      id: 'route-line',
+      type: 'line',
+      source: 'route',
+      paint: {
+        'line-color': '#E87722',
+        'line-width': 3,
+        'line-opacity': 0.7,
+        'line-dasharray': [2, 1]
+      }
+    });
+
+    // ── Add fixed location markers ──
+    addFixedMarker(GCP_COORD,  'O', 'Prestea GPP',        'Origin');
+    addFixedMarker(TNET_COORD, 'O', 'TNET Takoradi',       'Destination');
+    addFixedMarker(TARKWA_COORD,'W', 'Tarkwa Checkpoint',  'Waypoint 1');
+    addFixedMarker(AGONA_COORD, 'W', 'Agona Nkwanta',      'Waypoint 2');
+
+    mapInitialised = true;
+    renderMapTrucks(); // safe here - sources and layers already added above
+  });
+}
+
+function addFixedMarker(coord, type, title, subtitle) {
+  const el = document.createElement('div');
+  const isOriginDest = type==='O';
+  el.style.cssText = 'width:'+(isOriginDest?'14':'10')+'px;height:'+(isOriginDest?'14':'10')+'px;border-radius:50%;'+
+    'background:'+(isOriginDest?'#E87722':'#85B7EB')+';border:2px solid #fff;cursor:pointer;'+
+    'box-shadow:0 2px 6px rgba(0,0,0,0.6);';
+
+  const popup = new mapboxgl.Popup({
+    offset: 25, closeButton: false,
+    className: 'map-truck-popup'
+  }).setHTML(
+    '<div style="font-weight:700;font-size:13px;">' + title + '</div>' +
+    '<div style="font-size:11px;color:#85B7EB;margin-top:2px;">' + subtitle + '</div>'
+  );
+
+  new mapboxgl.Marker(el)
+    .setLngLat(coord)
+    .setPopup(popup)
+    .addTo(nglMap);
+}
+
+function renderMapTrucks() {
+  if(!nglMap || !mapInitialised) return;
+
+  const active = trips.filter(t =>
+    ['transit','journey','overdue','pending_sup','gate-waiting'].includes(t.status)
+  );
+
+  // Update pill count
+  const countEl = document.getElementById('mapTruckCount');
+  if(countEl) countEl.textContent = active.length + (active.length===1?' truck':' trucks') + ' on road';
+
+  // Remove markers for trips no longer active
+  Object.keys(mapMarkers).forEach(id => {
+    if(!active.find(t=>t.id===id)) {
+      mapMarkers[id].remove();
+      delete mapMarkers[id];
+      if(mapPopups[id]) { mapPopups[id].remove(); delete mapPopups[id]; }
+    }
+  });
+
+  // Add/update markers for active trips
+  active.forEach(trip => {
+    const loc = trip.lastLocation;
+    if(!loc || !loc.lng || !loc.lat) return;  // no location yet
+
+    const colour = truckColour(trip.status);
+    const speed  = loc.speed != null ? Math.round(loc.speed * 3.6) + ' km/h' : 'Speed unknown';
+    const ago    = loc.ts ? timeAgo(loc.ts) : '';
+
+    const popupHTML =
+      '<div style="font-weight:700;font-size:14px;margin-bottom:4px;">' + trip.reg + '</div>' +
+      '<div style="font-size:12px;color:#85B7EB;">' + trip.driverName + ' · ' + trip.product + '</div>' +
+      '<div style="margin-top:8px;display:flex;flex-direction:column;gap:3px;">' +
+      '<div style="font-size:11px;color:rgba(255,255,255,0.7);">&#128337; Updated ' + ago + '</div>' +
+      '<div style="font-size:11px;color:rgba(255,255,255,0.7);">&#128663; ' + speed + '</div>' +
+      '<div style="font-size:11px;color:' + colour + ';font-weight:600;margin-top:2px;">' + statusLabel(trip.status) + '</div>' +
+      '</div>';
+
+    if(mapMarkers[trip.id]) {
+      // Update existing marker position
+      mapMarkers[trip.id].setLngLat([loc.lng, loc.lat]);
+      if(mapPopups[trip.id]) mapPopups[trip.id].setHTML(popupHTML);
+    } else {
+      // Create new truck marker
+      const el = document.createElement('div');
+      el.style.cssText =
+        'width:36px;height:36px;border-radius:50%;background:' + colour +
+        ';border:3px solid #fff;display:flex;align-items:center;justify-content:center;' +
+        'font-size:14px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.5);' +
+        'transition:transform 0.3s;';
+      el.textContent = '';
+      el.title = trip.reg;
+
+      const popup = new mapboxgl.Popup({
+        offset: 20, closeButton: true,
+        className: 'map-truck-popup'
+      }).setHTML(popupHTML);
+
+      const marker = new mapboxgl.Marker(el)
+        .setLngLat([loc.lng, loc.lat])
+        .setPopup(popup)
+        .addTo(nglMap);
+
+      mapMarkers[trip.id] = marker;
+      mapPopups[trip.id]  = popup;
+    }
+  });
+
+  // Update bottom chip list
+  updateMapChips(active);
+
+  // Update last refresh time
+  const upEl = document.getElementById('mapLastUpdate');
+  if(upEl) {
+    if(active.length > 0) {
+      upEl.style.display = '';
+      upEl.textContent = 'Refreshed ' + new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+    } else {
+      upEl.style.display = 'none';
+    }
+  }
+}
+
+function updateMapChips(active) {
+  const el = document.getElementById('mapTruckChips');
+  if(!el) return;
+  if(!active.length) {
+    el.innerHTML = '<div style="color:rgba(255,255,255,0.45);font-size:12px;padding:8px 4px;">No active trucks on road</div>';
+    return;
+  }
+  el.innerHTML = active.map(t => {
+    const loc = t.lastLocation;
+    const hasLoc = loc && loc.lat && loc.lng;
+    const colour = truckColour(t.status);
+    return '<div class="map-truck-chip" onclick="flyToTruck('' + t.id + '')">' +
+      '<div style="display:flex;align-items:center;gap:6px;">' +
+      '<div style="width:10px;height:10px;border-radius:50%;background:' + colour + ';flex-shrink:0;"></div>' +
+      '<div class="map-truck-chip-reg">' + t.reg + '</div>' +
+      '</div>' +
+      '<div class="map-truck-chip-sub">' + t.product + ' · ' + statusLabel(t.status) + '</div>' +
+      '<div class="map-truck-chip-sub">' + (hasLoc ? '&#128205; Live' : '&#128560; No GPS yet') + '</div>' +
+      '</div>';
+  }).join('');
+}
+
+function flyToTruck(tripId) {
+  const trip = trips.find(t=>t.id===tripId);
+  if(!trip || !trip.lastLocation) {
+    toast('No GPS location for this truck yet','warn');
+    return;
+  }
+  nglMap.flyTo({
+    center: [trip.lastLocation.lng, trip.lastLocation.lat],
+    zoom: 12, speed: 1.4
+  });
+  if(mapMarkers[tripId]) mapMarkers[tripId].togglePopup();
+}
+
+function statusLabel(s) {
+  const labels = {
+    transit:'In Transit', journey:'On Journey', overdue:'OVERDUE',
+    'gate-waiting':'At TNET Gate', 'pending_sup':'Awaiting Supervisor',
+    gate:'At Bay', unloading:'Unloading', cleared:'Cleared'
+  };
+  return labels[s] || s;
+}
+
+function timeAgo(ts) {
+  const diff = Math.floor((Date.now() - new Date(ts).getTime()) / 1000);
+  if(diff < 60)  return diff + 's ago';
+  if(diff < 3600) return Math.floor(diff/60) + 'm ago';
+  return Math.floor(diff/3600) + 'h ago';
+}
+
+// ── Driver location sharing ──
+function toggleLocationSharing() {
+  if(locationSharing) {
+    stopLocationSharing();
+  } else {
+    startLocationSharing();
+  }
+}
+
+function startLocationSharing() {
+  if(!navigator.geolocation) {
+    toast('GPS not available on this device','warn'); return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    () => {
+      locationWatchId = navigator.geolocation.watchPosition(
+        onLocationUpdate,
+        onLocationError,
+        { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+      );
+      locationSharing = true;
+      const btn = document.getElementById('mapShareBtn');
+      if(btn) { btn.classList.add('active'); btn.textContent = '&#128205; Sharing Location (tap to stop)'; }
+      toast('Location sharing started');
+    },
+    onLocationError,
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+function stopLocationSharing() {
+  if(locationWatchId !== null) {
+    navigator.geolocation.clearWatch(locationWatchId);
+    locationWatchId = null;
+  }
+  locationSharing = false;
+  const btn = document.getElementById('mapShareBtn');
+  if(btn) { btn.classList.remove('active'); btn.textContent = '&#128205; Share My Location (Driver Mode)'; }
+  toast('Location sharing stopped');
+}
+
+async function onLocationUpdate(pos) {
+  const { latitude:lat, longitude:lng, speed, accuracy } = pos.coords;
+
+  // Find the driver's active trip (most recent transit/journey/overdue trip for this device)
+  // We store device location in a separate 'locations' collection keyed by a device ID
+  const deviceId = getDeviceId();
+  const locData = {
+    lat, lng,
+    speed: speed || 0,
+    accuracy: accuracy || 0,
+    ts: new Date().toISOString(),
+    deviceId
+  };
+
+  // Push to Firebase locations collection
+  if(db) {
+    try {
+      await db.collection('locations').doc(deviceId).set(locData);
+    } catch(e) { console.warn('Location save error:', e); }
+  }
+
+  // Also update lastLocation on the matching active trip (if driver's trip is identifiable)
+  // Match by most recently dispatched active trip — can be refined with driver login later
+  const activeTrips = trips.filter(t=>['transit','journey','overdue'].includes(t.status));
+  if(activeTrips.length === 1) {
+    // Only one truck on road — unambiguous
+    activeTrips[0].lastLocation = locData;
+    await saveTripToFB(activeTrips[0]);
+  }
+
+  // Update map in real time
+  renderMapTrucks();
+}
+
+function onLocationError(err) {
+  console.warn('GPS error:', err.message);
+  if(err.code === 1) toast('Location permission denied. Enable GPS in browser settings.','warn');
+}
+
+function getDeviceId() {
+  let id = localStorage.getItem('ngl_device_id');
+  if(!id) {
+    id = 'DEV-' + Date.now() + '-' + Math.random().toString(36).slice(2,7).toUpperCase();
+    localStorage.setItem('ngl_device_id', id);
+  }
+  return id;
+}
+
+// ── Real-time location sync from Firebase ──
+let _locationSyncStarted = false;
+function startLocationSync() {
+  if(!db || _locationSyncStarted) return;
+  _locationSyncStarted = true;
+  // Listen for location updates from all devices
+  db.collection('locations').onSnapshot(snapshot => {
+    snapshot.docs.forEach(doc => {
+      const loc = doc.data();
+      if(!loc || !loc.lat) return;
+      // Match location to trip by deviceId stored on trip, or by single-truck heuristic
+      trips.forEach(t => {
+        if(t.driverDeviceId === loc.deviceId) {
+          t.lastLocation = loc;
+        }
+      });
+    });
+    // If map is visible, refresh markers
+    const mapScreen = document.getElementById('screen-map');
+    if(mapScreen && mapScreen.classList.contains('active')) {
+      renderMapTrucks();
+    }
+  }, err => console.warn('Location sync error:', err));
 }
 
 // Modals
