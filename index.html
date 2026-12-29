@@ -3007,7 +3007,7 @@ function updateMapChips(active) {
     const loc = t.lastLocation;
     const hasLoc = loc && loc.lat && loc.lng;
     const colour = truckColour(t.status);
-    return '<div class="map-truck-chip" onclick="flyToTruck('' + t.id + '')">' +
+    return '<div class="map-truck-chip" onclick="flyToTruck(\'' + t.id + '\')">' +
       '<div style="display:flex;align-items:center;gap:6px;">' +
       '<div style="width:10px;height:10px;border-radius:50%;background:' + colour + ';flex-shrink:0;"></div>' +
       '<div class="map-truck-chip-reg">' + t.reg + '</div>' +
