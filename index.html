@@ -1316,15 +1316,82 @@ function openDriverTrip(tripId) {
   const pinRow = document.getElementById('driverPinRow');
 
   const canAccept = t.status === 'loading';
+  const isJourney = t.status === 'journey' || t.status === 'overdue';
+
+  // Check-in state helpers
+  const cp = t.checkpoints || {};
+  const tk = cp.tarkwa, ag = cp.agona, gt = cp.tnetGate;
+  const fmtTs = iso => iso ? new Date(iso).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
+
+  // Waypoint check-in buttons HTML
+  let checkinsHtml = '';
+  if(isJourney){
+    const tarkwaDone = !!tk;
+    const agonaDone = !!ag;
+    const gateDone = !!gt;
+    const canTarkwa = !tarkwaDone;
+    const canAgona = tarkwaDone && !agonaDone;
+    const canGate = agonaDone && !gateDone;
+
+    checkinsHtml = `
+      <div style="margin-top:16px;border-top:1px solid var(--border2);padding-top:14px;">
+        <div style="font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;">📍 Check-ins</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button onclick="driverCheckIn('${t.id}','tarkwa')" style="
+            padding:12px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;text-align:left;cursor:${canTarkwa?'pointer':'default'};
+            background:${tarkwaDone?'var(--green-bg,#e8f5e9)':canTarkwa?'var(--blue)':'var(--surface)'};
+            color:${tarkwaDone?'var(--green,#2e7d32)':canTarkwa?'#fff':'var(--text3)'};
+            opacity:${canTarkwa||tarkwaDone?1:0.5};" ${canTarkwa?'':'disabled'}>
+            ${tarkwaDone?'✓':'◎'} Tarkwa Checkpoint
+            ${tarkwaDone?`<span style="font-size:11px;font-weight:400;display:block;margin-top:2px;">${fmtTs(tk)}</span>`:''}
+          </button>
+          <button onclick="driverCheckIn('${t.id}','agona')" style="
+            padding:12px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;text-align:left;cursor:${canAgona?'pointer':'default'};
+            background:${agonaDone?'var(--green-bg,#e8f5e9)':canAgona?'var(--blue)':'var(--surface)'};
+            color:${agonaDone?'var(--green,#2e7d32)':canAgona?'#fff':'var(--text3)'};
+            opacity:${canAgona||agonaDone?1:0.5};" ${canAgona?'':'disabled'}>
+            ${agonaDone?'✓':'◎'} Agona Nkwanta Checkpoint
+            ${agonaDone?`<span style="font-size:11px;font-weight:400;display:block;margin-top:2px;">${fmtTs(ag)}</span>`:''}
+          </button>
+          <button onclick="driverCheckIn('${t.id}','tnetGate')" style="
+            padding:12px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;text-align:left;cursor:${canGate?'pointer':'default'};
+            background:${gateDone?'var(--green-bg,#e8f5e9)':canGate?'var(--orange)':'var(--surface)'};
+            color:${gateDone?'var(--green,#2e7d32)':canGate?'#fff':'var(--text3)'};
+            opacity:${canGate||gateDone?1:0.5};" ${canGate?'':'disabled'}>
+            ${gateDone?'✓':'◎'} TNET Gate — Arrived
+            ${gateDone?`<span style="font-size:11px;font-weight:400;display:block;margin-top:2px;">${fmtTs(gt)}</span>`:''}
+          </button>
+        </div>
+      </div>`;
+  }
+
+  // Status label
+  const SL = {pending_sup:'Pending Supervisor',journey:'On Journey',overdue:'OVERDUE','gate-waiting':'At TNET Gate',gate:'Gate Processing',unloading:'Unloading',cleared:'Cleared',loading:'Ready for Dispatch'};
+  const statusLabel = SL[t.status]||t.status;
+  const isOverdue = t.status==='overdue';
+
   detail.innerHTML = `
-    <div style="margin-bottom:14px;">
+    <div style="margin-bottom:4px;">
       <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">${t.waybill||t.id}</div>
       <div class="kv-row"><span class="kv-label">Date</span><span class="kv-val">${t.date||'—'}</span></div>
       <div class="kv-row"><span class="kv-label">Product</span><span class="kv-val">${t.product||'—'}</span></div>
       <div class="kv-row"><span class="kv-label">Truck</span><span class="kv-val">${t.truck||'—'}</span></div>
       <div class="kv-row"><span class="kv-label">Load Mass</span><span class="kv-val">${t.loadMass?t.loadMass+' kg':'—'}</span></div>
-      <div class="kv-row"><span class="kv-label">Status</span><span class="kv-val">${t.status||'—'}</span></div>
-    </div>`;
+      <div class="kv-row"><span class="kv-label">Status</span><span class="kv-val" style="color:${isOverdue?'var(--red,#c0392b)':'inherit'};font-weight:${isOverdue?700:400};">${statusLabel}</span></div>
+      ${t.departedAt?`<div class="kv-row"><span class="kv-label">Departed</span><span class="kv-val">${fmtTs(t.departedAt)}</span></div>`:''}
+    </div>
+    ${checkinsHtml}
+    ${isJourney?`<div id="driverTripMap" style="margin-top:16px;border-radius:10px;overflow:hidden;height:220px;background:var(--surface);border:1px solid var(--border2);"></div>`:''}`;
+
+  // Render map for journey trips + start GPS sharing
+  if(isJourney){
+    setTimeout(()=>initDriverTripMap(t), 50);
+    // Start/keep GPS tracking so truck appears on fleet map
+    const deviceId = localStorage.getItem('ngl_device_id') || ('DEV-'+Date.now());
+    localStorage.setItem('ngl_device_id', deviceId);
+    if(!t.driverDeviceId){ t.driverDeviceId = deviceId; }
+    startDriverLocation(t.id, deviceId);
+  }
 
   if(canAccept){
     pinRow.style.display='block';
@@ -1369,6 +1436,106 @@ async function acceptTrip(tripId) {
 
   // Notify staff screen to unlock supervisor button
   unlockSupAfterDriver(tripId);
+}
+
+async function driverCheckIn(tripId, waypoint) {
+  const t = trips.find(x=>x.id===tripId);
+  if(!t){ toast('Trip not found','warn'); return; }
+  if(t.status !== 'journey' && t.status !== 'overdue'){ toast('Trip is not on journey','warn'); return; }
+
+  const cp = t.checkpoints || {};
+  // Sequential unlock guard
+  if(waypoint === 'agona' && !cp.tarkwa){ toast('Complete Tarkwa check-in first','warn'); return; }
+  if(waypoint === 'tnetGate' && !cp.agona){ toast('Complete Agona Nkwanta check-in first','warn'); return; }
+  if(cp[waypoint]){ toast('Already checked in at this point','warn'); return; }
+
+  const labels = { tarkwa:'Tarkwa', agona:'Agona Nkwanta', tnetGate:'TNET Gate' };
+  const now = new Date().toISOString();
+  if(!t.checkpoints) t.checkpoints = {};
+  t.checkpoints[waypoint] = now;
+
+  // TNET Gate arrival → update status to gate-waiting
+  if(waypoint === 'tnetGate'){
+    t.status = 'gate-waiting';
+    t.statusAt = now;
+    t.gateWaitStart = now;
+  }
+
+  addAct(`${t.reg} ✓ ${labels[waypoint]} checkpoint — ${currentUser.name}`, now);
+  await saveTripToFB(t);
+  await sv();
+  toast(`✓ ${labels[waypoint]} check-in recorded`);
+
+  // Refresh overlay with updated trip data
+  openDriverTrip(tripId);
+  renderDriverTrips();
+}
+
+let driverTripMapInstance = null;
+
+function initDriverTripMap(t) {
+  const container = document.getElementById('driverTripMap');
+  if(!container) return;
+
+  // Destroy previous instance if any
+  if(driverTripMapInstance){ try{ driverTripMapInstance.remove(); }catch(e){} driverTripMapInstance=null; }
+
+  if(typeof mapboxgl === 'undefined'){ container.innerHTML='<div style="padding:20px;text-align:center;color:var(--text3);font-size:12px;">Map unavailable</div>'; return; }
+
+  mapboxgl.accessToken = MAPBOX_TOKEN;
+
+  // Route waypoints
+  const GPP  = [-2.1427, 5.4529];  // Prestea GPP
+  const TK   = [-1.9933, 5.3113];  // Tarkwa
+  const AG   = [-1.9253, 5.1239];  // Agona Nkwanta
+  const TNET = [-1.7730, 4.9018];  // Takoradi NGL Terminal
+
+  const cp = t.checkpoints || {};
+
+  // Build markers for completed checkpoints
+  const markers = [
+    { coords: GPP,  label:'GPP', done: true,          color:'#2ecc71' },
+    { coords: TK,   label:'Tarkwa', done: !!cp.tarkwa, color: cp.tarkwa?'#2ecc71':'#95a5a6' },
+    { coords: AG,   label:'Agona', done: !!cp.agona,   color: cp.agona?'#2ecc71':'#95a5a6' },
+    { coords: TNET, label:'TNET', done: !!cp.tnetGate, color: cp.tnetGate?'#2ecc71':'#e67e22' },
+  ];
+
+  const map = new mapboxgl.Map({
+    container,
+    style: 'mapbox://styles/mapbox/dark-v11',
+    center: TK,
+    zoom: 8,
+    attributionControl: false
+  });
+  driverTripMapInstance = map;
+
+  map.on('load', () => {
+    // Draw route line
+    map.addSource('route', {
+      type:'geojson',
+      data:{ type:'Feature', geometry:{ type:'LineString', coordinates:[GPP,TK,AG,TNET] } }
+    });
+    map.addLayer({ id:'route-line', type:'line', source:'route',
+      layout:{'line-cap':'round','line-join':'round'},
+      paint:{'line-color':'#3498db','line-width':3,'line-dasharray':[2,2]} });
+
+    // Add checkpoint markers
+    markers.forEach(m=>{
+      const el = document.createElement('div');
+      el.style.cssText=`width:12px;height:12px;border-radius:50%;background:${m.color};border:2px solid #fff;box-shadow:0 0 4px rgba(0,0,0,.5);`;
+      new mapboxgl.Marker(el).setLngLat(m.coords).setPopup(new mapboxgl.Popup({offset:12}).setText(m.label)).addTo(map);
+    });
+
+    // If we have a live location for this truck, add it
+    const loc = t.lastLocation;
+    if(loc && loc.lat && loc.lng){
+      const el = document.createElement('div');
+      el.style.cssText='width:18px;height:18px;border-radius:50%;background:#e74c3c;border:3px solid #fff;box-shadow:0 0 8px rgba(231,76,60,.7);';
+      new mapboxgl.Marker(el).setLngLat([loc.lng, loc.lat]).setPopup(new mapboxgl.Popup({offset:14}).setText('🚛 '+t.truck)).addTo(map);
+      map.setCenter([loc.lng, loc.lat]);
+      map.setZoom(10);
+    }
+  });
 }
 
 function renderFleet() {
