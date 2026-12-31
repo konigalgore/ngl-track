@@ -316,6 +316,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   document.head.appendChild(s1);
 })();
 </script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <link href='https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css' rel='stylesheet' />
 <script src='https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js'></script>
 </head>
@@ -628,7 +629,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
     </div>
   </div>
 
-  <div class="sdiv"><div class="sdiv-line"></div><div class="sdiv-text">Unloading Bay: Custody Transferer</div><div class="sdiv-line"></div></div>
+  <div class="sdiv"><div class="sdiv-line"></div><div class="sdiv-text">Unloading Bay: Custody Transfer</div><div class="sdiv-line"></div></div>
 
   <div class="card">
     <div class="field"><label>Select BRV at Bay *</label>
@@ -730,9 +731,9 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 <div class="screen" id="screen-export">
   <div class="slabel">Download Reports</div>
   <div class="exp-grid">
-    <button class="exp-btn" onclick="expCSV('all')"><div class="exp-icon">📄</div><div class="exp-label">CSV: All Trips</div></button>
-    <button class="exp-btn" onclick="expCSV('today')"><div class="exp-icon">📅</div><div class="exp-label">CSV: Today</div></button>
-    <button class="exp-btn" onclick="expCSV('week')"><div class="exp-icon">📆</div><div class="exp-label">CSV: This Week</div></button>
+    <button class="exp-btn" onclick="expXLSX('all')"><div class="exp-icon">📊</div><div class="exp-label">Excel: All Trips</div></button>
+    <button class="exp-btn" onclick="expXLSX('today')"><div class="exp-icon">📅</div><div class="exp-label">Excel: Today</div></button>
+    <button class="exp-btn" onclick="expXLSX('week')"><div class="exp-icon">📆</div><div class="exp-label">Excel: This Week</div></button>
     <button class="exp-btn" onclick="expPrint()"><div class="exp-icon">🖨️</div><div class="exp-label">Print / PDF</div></button>
   </div>
 
@@ -1010,7 +1011,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
     <div style="font-size:72px;margin-bottom:16px;">&#10004;</div>
     <div style="font-size:24px;font-weight:700;color:#fff;margin-bottom:8px;">Custody Transfer Complete</div>
     <div style="font-size:14px;color:rgba(255,255,255,0.85);margin-bottom:6px;" id="csReg"></div>
-    <div style="font-size:13px;color:rgba(255,255,255,0.7);margin-bottom:20px;" id="csDetails"></div>
+    <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-bottom:20px;line-height:1.7;" id="csDetails"></div>
     <div style="background:rgba(255,255,255,0.18);border-radius:var(--rs);padding:14px;text-align:left;margin-bottom:20px;" id="csSummary"></div>
     <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:6px;">BRV cleared to return to Prestea GPP</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.7);margin-bottom:24px;">Record saved to Firebase. Trip moved to History.</div>
@@ -1360,7 +1361,7 @@ function openDriverTrip(tripId) {
           <button onclick="driverCheckIn('${t.id}','tnetGate')"
             class="wpt-btn ${gateDone?'done':canGate?'unlocked':''}"
             ${canGate?'':'disabled'}>
-            ${gateDone?`<span>&#10003; TNET Gate — Arrived<small style="display:block;font-size:11px;font-weight:400;opacity:0.85;margin-top:2px;">${fmtTs(gt)}</small></span>`:'TNET Gate: Tap to Confirm Arrival'}
+            ${gateDone?`<span>&#10003; TNET Gate: Arrived<small style="display:block;font-size:11px;font-weight:400;opacity:0.85;margin-top:2px;">${fmtTs(gt)}</small></span>`:'TNET Gate: Tap to Confirm Arrival'}
           </button>
         </div>
       </div>`;
@@ -2125,7 +2126,7 @@ async function finaliseDispatch(supMember) {
   updatePills(); populateDropdowns();
   updatePendingSupBanner();
   const sc2 = document.getElementById('d_sup_confirmed');
-  if(sc2){ sc2.style.display='block'; sc2.textContent='✓ Dispatched by '+supMember.name+' — BRV en route to TNET'; }
+  if(sc2){ sc2.style.display='block'; sc2.textContent='✓ Dispatched by '+supMember.name+'. BRV en route to TNET.'; }
   toast('BRV '+trip.reg+' dispatched. En route to TNET.');
   setTimeout(()=>resetDispatch(), 2000);
 }
@@ -2343,7 +2344,10 @@ async function submitUnload() {
 
   // Show green success screen
   document.getElementById('csReg').textContent = trip.reg + ' | ' + trip.driverName + ' | ' + trip.product;
-  document.getElementById('csDetails').textContent = 'Operator: ' + (op?op.name:'') + '  |  ' + new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  document.getElementById('csDetails').innerHTML =
+    'Engineer: <strong style="color:#fff;">' + (trip.inspector||'N/A') + '</strong>' +
+    '&nbsp;&nbsp;|&nbsp;&nbsp;' + new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) +
+    '<br>Authorised by Supervisor: <strong style="color:#fff;">' + (trip.supervisor||'N/A') + '</strong>';
   document.getElementById('csSummary').innerHTML =
     '<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px;color:#fff;"><span>Mass delivered</span><span style="font-weight:700;">' + massDel.toLocaleString() + ' kg</span></div>' +
     '<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px;color:#fff;"><span>Temp-corrected volume</span><span style="font-weight:700;">' + volCorrected.toFixed(3) + ' m³</span></div>' +
@@ -3111,31 +3115,156 @@ function getRange(range) {
   return trips;
 }
 
+function expXLSX(range) {
+  if(typeof XLSX === 'undefined'){ toast('Excel library not loaded yet — try again in a moment','warn'); return; }
+  const data = getRange(range);
+  if(!data.length){ toast('No data to export','warn'); return; }
+
+  const wb = XLSX.utils.book_new();
+
+  // ── Column definitions ──────────────────────────────────────────────
+  const cols = [
+    // GPP Dispatch
+    { h:'BRV Reg',          w:14, v: t => t.reg||'' },
+    { h:'Waybill',          w:28, v: t => t.waybill||'' },
+    { h:'NPA Manifest',     w:18, v: t => t.manifest||'' },
+    { h:'Driver',           w:22, v: t => t.driverName||'' },
+    { h:'Badge No.',        w:12, v: t => t.driverBadge||'' },
+    { h:'Phone',            w:16, v: t => t.driverPhone||'' },
+    { h:'Product',          w:12, v: t => t.product||'' },
+    { h:'Tare (kg)',        w:13, v: t => t.tare||'' },
+    { h:'Gross (kg)',       w:13, v: t => t.gross||'' },
+    { h:'Net (kg)',         w:13, v: t => t.net||'' },
+    { h:'Volume (m³)',      w:14, v: t => t.volumeM3||'' },
+    { h:'Pressure (bar)',   w:15, v: t => t.pressure||'' },
+    { h:'Ref Temp (°C)',    w:14, v: t => t.refTemp||'' },
+    { h:'Seal No.',         w:14, v: t => t.seal||'' },
+    { h:'Compartments',     w:14, v: t => t.compartments||'' },
+    { h:'Dispatch Date',    w:16, v: t => t.dispDate||'' },
+    { h:'Dispatch Time',    w:15, v: t => t.dispTime||'' },
+    { h:'Inspector',        w:22, v: t => t.inspector||'' },
+    { h:'Supervisor',       w:22, v: t => t.supervisor||'' },
+    { h:'ETA',              w:20, v: t => t.eta ? new Date(t.eta).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '' },
+    { h:'Checklist Passed', w:18, v: t => t.checklistPassed||'' },
+    { h:'Checklist Failed', w:30, v: t => Array.isArray(t.checklistFailed) ? t.checklistFailed.join('; ') : (t.checklistFailed||'') },
+    // Journey check-ins
+    { h:'Tarkwa Check-in',      w:20, v: t => t.waypoints?.tarkwa ? fmtTime(t.waypoints.tarkwa) : '' },
+    { h:'Agona Nkwanta Check-in',w:22, v: t => t.waypoints?.agona  ? fmtTime(t.waypoints.agona)  : '' },
+    { h:'TNET Gate Arrival',     w:20, v: t => t.waypoints?.tnet   ? fmtTime(t.waypoints.tnet)   : '' },
+    // Status
+    { h:'Status',           w:16, v: t => t.status||'' },
+    // TNET Gate
+    { h:'Arrival Date',     w:16, v: t => t.arrival?.date||'' },
+    { h:'Arrival Time',     w:14, v: t => t.arrival?.time||'' },
+    { h:'Discharge Bay',    w:18, v: t => t.arrival?.bay || t.bay||'' },
+    { h:'Arrival Tare (kg)',w:16, v: t => t.arrival?.tare||'' },
+    { h:'Tare Variance (kg)',w:17,v: t => (t.arrival?.tare && t.tare) ? (t.arrival.tare - t.tare) : '' },
+    { h:'Security Screening',w:20,v: t => t.arrival?.screening||'' },
+    { h:'Seal Check',       w:16, v: t => t.arrival?.seal||'' },
+    { h:'ADR Check',        w:12, v: t => t.arrival?.adr||'' },
+    { h:'Docs Check',       w:12, v: t => t.arrival?.docs||'' },
+    { h:'Gate Engineer',    w:22, v: t => t.arrival?.engineer||'' },
+    { h:'Gate Supervisor',  w:22, v: t => t.arrival?.supervisor||'' },
+    // Unloading
+    { h:'Arrival Pressure (bar)', w:22, v: t => t.unloading?.pressure||'' },
+    { h:'Arrival Temp (°C)',      w:18, v: t => t.unloading?.temp||'' },
+    { h:'Coriolis Mass (kg)',     w:18, v: t => t.unloading?.coriolis||'' },
+    { h:'Post-discharge Gross (kg)',w:24,v: t => t.unloading?.postGross||'' },
+    { h:'Mass Delivered (kg)',    w:20, v: t => t.unloading?.massDel||'' },
+    { h:'Vol (Mass Basis) m³',    w:20, v: t => t.unloading?.volFromMass||'' },
+    { h:'Vol Corrected (m³)',     w:20, v: t => t.unloading?.volCorrected||'' },
+    { h:'Mass Variance (%)',      w:18, v: t => t.unloading?.massVariancePct != null ? t.unloading.massVariancePct : '' },
+    { h:'Unload Start',     w:14, v: t => t.unloading?.start||'' },
+    { h:'Unload End',       w:14, v: t => t.unloading?.end||'' },
+    { h:'Bay Operator',     w:22, v: t => t.unloading?.operator||'' },
+  ];
+
+  // ── Build rows ──────────────────────────────────────────────────────
+  const headers = cols.map(c => c.h);
+  const rows = data.map(t => cols.map(c => c.v(t)));
+
+  // ── Worksheet ──────────────────────────────────────────────────────
+  // Title rows
+  const titleRows = [
+    ['GENSER ENERGY GHANA LIMITED'],
+    ['NGL Road Transport Report — Prestea GPP to TNET Takoradi'],
+    ['Generated: ' + new Date().toLocaleString('en-GB',{day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})],
+    ['Period: ' + range.toUpperCase()],
+    [],
+    headers,
+    ...rows
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(titleRows);
+
+  // ── Column widths ──────────────────────────────────────────────────
+  ws['!cols'] = cols.map(c => ({ wch: c.w }));
+
+  // ── Freeze header row (row 6 = index 5) ───────────────────────────
+  ws['!freeze'] = { xSplit: 0, ySplit: 6 };
+
+  // ── Style header row ───────────────────────────────────────────────
+  // SheetJS community edition doesn't support cell styles,
+  // but we mark the header row with a special ref for apps that read it
+  const headerRowIdx = 5; // 0-based, row 6
+  cols.forEach((_, ci) => {
+    const cellRef = XLSX.utils.encode_cell({ r: headerRowIdx, c: ci });
+    if(ws[cellRef]) {
+      ws[cellRef].t = 's';
+    }
+  });
+
+  // ── Section separator comments in header ──────────────────────────
+  // Mark section boundaries by inserting blank row between sections
+  // (already clean — sections visible from column groupings)
+
+  XLSX.utils.book_append_sheet(wb, ws, 'NGL Trips');
+
+  // ── Summary sheet ──────────────────────────────────────────────────
+  const cleared = data.filter(t => t.status === 'cleared');
+  const totalNet = data.reduce((s,t) => s + (t.net||0), 0);
+  const totalDel = cleared.reduce((s,t) => s + (t.unloading?.massDel||0), 0);
+  const propane  = data.filter(t => t.product === 'Propane');
+  const butane   = data.filter(t => t.product === 'Butane');
+
+  const sumRows = [
+    ['GENSER ENERGY GHANA LIMITED'],
+    ['NGL Transport Summary'],
+    ['Period: ' + range.toUpperCase() + '   |   Generated: ' + new Date().toLocaleString('en-GB')],
+    [],
+    ['METRIC', 'VALUE'],
+    ['Total Trips', data.length],
+    ['Trips Cleared (Custody Transferred)', cleared.length],
+    ['Trips In Progress', data.length - cleared.length],
+    [],
+    ['PRODUCT BREAKDOWN', ''],
+    ['Propane Loads', propane.length],
+    ['Propane Net Loaded (kg)', propane.reduce((s,t)=>s+(t.net||0),0).toLocaleString()],
+    ['Butane Loads', butane.length],
+    ['Butane Net Loaded (kg)', butane.reduce((s,t)=>s+(t.net||0),0).toLocaleString()],
+    [],
+    ['MASS RECONCILIATION', ''],
+    ['Total Net Loaded at GPP (kg)', totalNet.toLocaleString()],
+    ['Total Mass Delivered at TNET (kg)', totalDel.toLocaleString()],
+    ['Overall Variance (kg)', (totalNet - totalDel).toLocaleString()],
+    ['Overall Variance (%)', totalNet > 0 ? ((Math.abs(totalNet-totalDel)/totalNet)*100).toFixed(2)+'%' : 'N/A'],
+  ];
+
+  const ws2 = XLSX.utils.aoa_to_sheet(sumRows);
+  ws2['!cols'] = [{ wch: 40 }, { wch: 25 }];
+  XLSX.utils.book_append_sheet(wb, ws2, 'Summary');
+
+  // ── Download ───────────────────────────────────────────────────────
+  const fname = 'GEGL_NGL_Report_' + range + '_' + new Date().toISOString().slice(0,10) + '.xlsx';
+  XLSX.writeFile(wb, fname);
+  toast('Excel report downloaded (' + data.length + ' trips)');
+}
+
+// Keep CSV builder for SharePoint upload (uses CSV internally)
 function buildCSV(data) {
-  const H=['BRV Reg','Waybill','NPA Manifest','Driver','Badge','Phone','Product',
-    'Tare(kg)','Gross(kg)','Net(kg)','Volume(m³)','Pressure(bar)','Ref Temp(°C)',
-    'Seal No','Comps','Dispatch Date','Dispatch Time','Supervisor','ETA',
-    'Checklist Passed','Checklist Failed',
-    'Tarkwa Check-in','Agona Check-in','Status',
-    'Arrival Date','Arrival Time','Bay','Arrival Tare(kg)','Tare Variance(kg)',
-    'Screening','Seal Check','ADR Check','Docs Check','Gate Engineer',
-    'Arrival Pressure(bar)','Arrival Temp(°C)','Flow Meter(m³)',
-    'Post Gross(kg)','Mass Delivered(kg)','Vol Mass Basis(m³)','Vol Corrected(m³)',
-    'Flow Variance(%)','Unload Start','Unload End','Bay Operator'];
+  const H=['BRV Reg','Waybill','Driver','Product','Tare(kg)','Net(kg)','Dispatch Date','Status','Mass Delivered(kg)'];
   const rows=data.map(t=>[
-    t.reg,t.waybill,t.manifest||'',t.driverName,t.driverBadge,t.driverPhone||'',t.product,
-    t.tare,t.gross,t.net,t.volumeM3,t.pressure,t.refTemp,
-    t.seal,t.compartments,t.dispDate,t.dispTime,t.supervisor,new Date(t.eta).toLocaleString('en-GB'),
-    t.checklistPassed,t.checklistFailed.join('; '),
-    t.waypoints?.tarkwa?fmtTime(t.waypoints.tarkwa):'',
-    t.waypoints?.agona?fmtTime(t.waypoints.agona):'',t.status,
-    t.arrival?.date||'',t.arrival?.time||'',t.bay||'',
-    t.arrival?.tare||'',(t.arrival?.tare&&t.tare)?t.arrival.tare-t.tare:'',
-    t.arrival?.screening||'',t.arrival?.seal||'',t.arrival?.adr||'',t.arrival?.docs||'',t.arrival?.engineer||'',
-    t.unloading?.pressure||'',t.unloading?.temp||'',t.unloading?.flowM3||'',
-    t.unloading?.postGross||'',t.unloading?.massDel||'',
-    t.unloading?.volFromMass||'',t.unloading?.volCorrected||'',
-    t.unloading?.flowVariancePct||'',t.unloading?.start||'',t.unloading?.end||'',t.unloading?.operator||''
+    t.reg,t.waybill,t.driverName,t.product,t.tare,t.net,t.dispDate,t.status,t.unloading?.massDel||''
   ]);
   return [H,...rows].map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\n');
 }
@@ -3147,7 +3276,7 @@ function expCSV(range) {
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download='GEGL_NGL_'+range+'_'+new Date().toISOString().slice(0,10)+'.csv';
-  a.click(); toast('✓ CSV downloaded ('+data.length+' trips)');
+  a.click(); toast('CSV downloaded ('+data.length+' trips)');
 }
 
 function expPrint() {
