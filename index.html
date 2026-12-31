@@ -531,13 +531,11 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 
     <div class="card">
       <div class="slabel">Step 3: Supervisor Final Dispatch Approval</div>
-      <div id="driverPendingNotice" style="display:none;background:var(--amber-bg);border:1px solid var(--amber-border);border-radius:var(--rs);padding:10px 12px;font-size:12px;color:var(--amber);margin-bottom:10px;">&#9203; Waiting for driver to accept the load on the driver app…</div>
       <div class="field">
         <label>Authorising Supervisor / Shift Charge *</label>
         <select id="d_sup_sel"><option value="">Select supervisor</option></select>
       </div>
-      <button class="btn btn-orange btn-sm" id="d_sup_btn" onclick="openPin('dispatchSup')" style="width:100%;margin-bottom:8px;opacity:0.4;cursor:not-allowed;" disabled>Enter Supervisor PIN to Dispatch</button>
-      <div id="d_sup_hint" style="font-size:11px;color:var(--text3);text-align:center;margin-bottom:6px;">Driver must accept the load before supervisor can authorise</div>
+      <button class="btn btn-orange btn-sm" id="d_sup_btn" onclick="openPin('dispatchSup')" style="width:100%;margin-bottom:8px;">Enter Supervisor PIN to Dispatch</button>
       <div id="d_sup_confirmed" style="display:none;margin-top:4px;" class="success-box"></div>
     </div>
 
@@ -869,6 +867,32 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
       <button class="sheet-close" onclick="closeDMd()">✕</button>
     </div>
     <div class="sheet-body" id="dmBody"></div>
+  </div>
+</div>
+
+<!-- ══ CHANGE DRIVER OVERLAY ══ -->
+<div class="overlay" id="changeDriverOverlay" onclick="if(event.target===this)closeChangeDriver()">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hdr"><div class="sheet-title">Change Driver</div><button class="sheet-close" onclick="closeChangeDriver()">✕</button></div>
+    <div class="sheet-body">
+      <input type="hidden" id="cd_tripId">
+      <div id="cd_tripInfo" style="font-size:12px;color:var(--text3);margin-bottom:14px;padding:10px;background:var(--surface);border-radius:var(--rs);"></div>
+      <div class="field">
+        <label>New Driver *</label>
+        <select id="cd_driver_sel"><option value="">Select replacement driver</option></select>
+      </div>
+      <div class="field">
+        <label>Reason for change *</label>
+        <input type="text" id="cd_reason" placeholder="e.g. Driver unwell, emergency swap">
+      </div>
+      <div class="field">
+        <label>Supervisor PIN to confirm *</label>
+        <select id="cd_sup_sel"><option value="">Select supervisor</option></select>
+      </div>
+      <input type="password" id="cd_sup_pin" inputmode="numeric" maxlength="4" placeholder="Enter supervisor PIN" style="width:100%;height:44px;border-radius:var(--rs);border:1px solid var(--border2);background:var(--surface);color:var(--text);font-size:16px;padding:0 12px;letter-spacing:4px;margin-bottom:12px;">
+      <button class="btn btn-orange" style="width:100%;" onclick="confirmChangeDriver()">Confirm Driver Change</button>
+    </div>
   </div>
 </div>
 
@@ -1900,62 +1924,18 @@ async function submitDispatch() {
   }
 }
 
-// Called when supervisor enters PIN - first sign-off (after engineer), sets status to 'loading'
+// Called when supervisor enters PIN — dispatches BRV straight to journey
 async function finaliseDispatch(supMember) {
   const tripId = _pendingTripId || (trips.find(t=>t.status==='pending_sup')||{}).id;
-  if(!tripId) {
-    // Maybe driver has already accepted — try finalising journey instead
-    const accepted = trips.find(t=>t.status==='driver_accepted');
-    if(accepted){ await finaliseJourney(supMember, accepted.id); return; }
-    toast('No pending dispatch found','warn'); return;
-  }
+  if(!tripId){ toast('No pending dispatch found','warn'); return; }
   const trip = trips.find(t=>t.id===tripId);
-  if(!trip) { toast('Trip not found','warn'); return; }
+  if(!trip){ toast('Trip not found','warn'); return; }
   trip.supervisor = supMember.name;
   trip.dispSupStamp = { name:supMember.name, time:new Date().toISOString() };
-  trip.status = 'loading';
-  trip.statusAt = new Date().toISOString();
-  trip.loadingAt = new Date().toISOString();
-  addAct(trip.reg+' authorised by supervisor '+supMember.name+' — awaiting driver acceptance', new Date().toISOString());
-  await saveTripToFB(trip);
-  await sv();
-  updatePills(); populateDropdowns();
-  updatePendingSupBanner();
-  // Show driver pending notice, grey out supervisor button
-  const supBtn = document.getElementById('d_sup_btn');
-  const supHint = document.getElementById('d_sup_hint');
-  const driverNotice = document.getElementById('driverPendingNotice');
-  if(supBtn){ supBtn.disabled=true; supBtn.style.opacity='0.4'; supBtn.style.cursor='not-allowed'; supBtn.textContent='Supervisor PIN Already Entered'; }
-  if(supHint){ supHint.textContent='Supervisor has signed off. Waiting for driver to accept load…'; }
-  if(driverNotice){ driverNotice.style.display='block'; }
-  toast('Supervisor signed off. Waiting for driver to accept on driver app.');
-}
-
-// Called after driver accepts — supervisor final authorisation becomes available
-function unlockSupAfterDriver(tripId) {
-  const supBtn = document.getElementById('d_sup_btn');
-  const supHint = document.getElementById('d_sup_hint');
-  const driverNotice = document.getElementById('driverPendingNotice');
-  // Only unlock if we're still on the same trip's step C
-  const currentPending = _pendingTripId || (trips.find(t=>t.status==='driver_accepted')||{}).id;
-  if(currentPending !== tripId) return;
-  if(supBtn){ supBtn.disabled=false; supBtn.style.opacity=''; supBtn.style.cursor=''; supBtn.textContent='Enter Supervisor PIN to Dispatch'; }
-  if(supHint){ supHint.textContent='Driver has accepted the load. Supervisor can now authorise dispatch.'; supHint.style.color='var(--green)'; }
-  if(driverNotice){ driverNotice.style.display='none'; }
-  toast('Driver accepted the load. Supervisor can now authorise dispatch.');
-}
-
-// Called when supervisor enters PIN after driver accepted — sets status to 'journey'
-async function finaliseJourney(supMember, tripId) {
-  const id = tripId || _pendingTripId || (trips.find(t=>t.status==='driver_accepted')||{}).id;
-  if(!id){ toast('No driver-accepted trip found','warn'); return; }
-  const trip = trips.find(t=>t.id===id);
-  if(!trip){ toast('Trip not found','warn'); return; }
-  trip.dispSupStamp2 = { name:supMember.name, time:new Date().toISOString() };
   trip.status = 'journey';
   trip.statusAt = new Date().toISOString();
   trip.departedAt = new Date().toISOString();
-  addAct(trip.reg+' DISPATCHED by '+supMember.name+' — en route to TNET', new Date().toISOString());
+  addAct(trip.reg+' DISPATCHED by supervisor '+supMember.name+' — en route to TNET', new Date().toISOString());
   await saveTripToFB(trip);
   await sv();
   _pendingTripId = null;
@@ -1968,7 +1948,7 @@ async function finaliseJourney(supMember, tripId) {
 }
 
 function updatePendingSupBanner() {
-  const pending = trips.filter(t=>['pending_sup','loading','driver_accepted'].includes(t.status));
+  const pending = trips.filter(t=>t.status==='pending_sup');
   const banner = document.getElementById('pendingSupBanner');
   const list   = document.getElementById('pendingSupList');
   if(!banner) return;
@@ -2229,7 +2209,7 @@ function resetTnetChecklistForRetry() {
 //  JOURNEY SCREEN
 // ═══════════════════════════════════════════
 function renderJourney() {
-  const active = trips.filter(t=>['transit','journey','overdue','pending_sup'].includes(t.status));
+  const active = trips.filter(t=>['transit','journey','overdue','pending_sup','loading','driver_accepted'].includes(t.status));
   const el = document.getElementById('journeyList');
   if(!active.length){el.innerHTML='<div class="empty">No active journeys.</div>';return;}
   el.innerHTML = active.map(t=>{
@@ -2294,7 +2274,8 @@ function renderJourney() {
       <button id="wpt-g-${t.id}" class="wpt-btn ${gDone?'done':gUnlocked?'unlocked':''}" onclick="checkIn('${t.id}','tnet')" ${gDone||!gUnlocked?'disabled':''}>
         ${gDone?'Arrived TNET Gate: '+(t.waypoints.tnet&&!isNaN(new Date(t.waypoints.tnet))?fmtTime(t.waypoints.tnet):''):gUnlocked?'Tap to Check In: TNET Gate':'TNET Gate Checkpoint'}
       </button>
-      <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+      <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+        <button class="btn-xs btn btn-outline" style="color:rgba(255,255,255,0.7);border-color:rgba(255,255,255,0.25);background:rgba(255,255,255,0.07);" onclick="openChangeDriver('${t.id}')">&#128100; Change Driver</button>
         <button class="btn-xs btn btn-outline" style="color:rgba(255,255,255,0.7);border-color:rgba(255,255,255,0.25);background:rgba(255,255,255,0.07);" onclick="openDelayReport('${t.id}')">&#9888; Report Delay</button>
       </div>
     </div>`;
@@ -2870,17 +2851,10 @@ async function validatePin() {
     if(member.pin!==pinVal){err.textContent='Incorrect PIN';pinVal='';updatePinDots();return;}
     const sup=member;
     const sc2=document.getElementById('d_sup_confirmed');
-    if(sc2){sc2.style.display='block'; sc2.textContent='✓ Supervisor PIN accepted: '+sup.name;}
+    if(sc2){sc2.style.display='block'; sc2.textContent='✓ Supervisor approved: '+sup.name;}
     document.getElementById('pinOverlay').classList.remove('open');
-    // Route: if driver already accepted → finalise journey; else first sign-off → set loading
-    const driverAccepted = trips.find(t=>t.status==='driver_accepted');
-    if(driverAccepted){
-      toast('Supervisor approved. Dispatching BRV...');
-      setTimeout(()=>finaliseJourney(sup, driverAccepted.id),400);
-    } else {
-      toast('Supervisor signed off. Waiting for driver to accept...');
-      setTimeout(()=>finaliseDispatch(sup),400);
-    }
+    toast('Supervisor approved. Dispatching BRV...');
+    setTimeout(()=>finaliseDispatch(sup),400);
 
   } else if(pinCtx==='gateEng'){
     const eng=checkPin(v('a_eng_sel'),['Engineer','Admin'],'Operations Engineer');
@@ -3523,6 +3497,73 @@ function startLocationSync() {
       renderMapTrucks();
     }
   }, err => console.warn('Location sync error:', err));
+}
+
+// Change Driver on active trip
+function openChangeDriver(tripId) {
+  const t = trips.find(x=>x.id===tripId);
+  if(!t){ toast('Trip not found','warn'); return; }
+  document.getElementById('cd_tripId').value = tripId;
+  document.getElementById('cd_tripInfo').innerHTML =
+    '<b>'+t.reg+'</b> · '+t.product+' · '+t.waybill+'<br>'+
+    '<span style="color:var(--text2);">Current driver: <b>'+t.driverName+'</b>'+(t.driverPhone?' ('+t.driverPhone+')':'')+'</span>';
+  document.getElementById('cd_reason').value = '';
+  document.getElementById('cd_sup_pin').value = '';
+  // Populate driver and supervisor selects
+  const dSel = document.getElementById('cd_driver_sel');
+  dSel.innerHTML = '<option value="">Select replacement driver</option>' +
+    drivers.filter(d=>d.id!==t.driverId).map(d=>'<option value="'+d.id+'">'+d.name+' ('+d.badge+')</option>').join('');
+  const sSel = document.getElementById('cd_sup_sel');
+  sSel.innerHTML = '<option value="">Select supervisor</option>' +
+    staff.filter(s=>s.role==='Supervisor'||s.role==='Admin').map(s=>'<option value="'+s.id+'">'+s.name+'</option>').join('');
+  document.getElementById('changeDriverOverlay').classList.add('open');
+}
+
+function closeChangeDriver() {
+  document.getElementById('changeDriverOverlay').classList.remove('open');
+}
+
+async function confirmChangeDriver() {
+  const tripId = document.getElementById('cd_tripId').value;
+  const driverId = document.getElementById('cd_driver_sel').value;
+  const reason = document.getElementById('cd_reason').value.trim();
+  const supId = document.getElementById('cd_sup_sel').value;
+  const supPin = document.getElementById('cd_sup_pin').value.trim();
+
+  if(!driverId){ toast('Select a replacement driver','warn'); return; }
+  if(!reason){ toast('Enter a reason for the change','warn'); return; }
+  if(!supId){ toast('Select a supervisor','warn'); return; }
+  if(!supPin){ toast('Enter supervisor PIN','warn'); return; }
+
+  const sup = staff.find(s=>s.id===supId);
+  if(!sup){ toast('Supervisor not found','warn'); return; }
+  if(!['Supervisor','Admin'].includes(sup.role)){ toast('Selected staff is not a Supervisor','warn'); return; }
+  if(sup.pin !== supPin){ toast('Incorrect supervisor PIN','warn'); return; }
+
+  const newDriver = drivers.find(d=>d.id===driverId);
+  if(!newDriver){ toast('Driver not found','warn'); return; }
+
+  const t = trips.find(x=>x.id===tripId);
+  if(!t){ toast('Trip not found','warn'); return; }
+
+  const oldDriverName = t.driverName;
+  t.driverId = newDriver.id;
+  t.driverName = newDriver.name;
+  t.driverBadge = newDriver.badge;
+  t.driverPhone = newDriver.phone || '';
+  t.driverChangeLog = t.driverChangeLog || [];
+  t.driverChangeLog.push({
+    from: oldDriverName, to: newDriver.name,
+    reason, authorisedBy: sup.name,
+    at: new Date().toISOString()
+  });
+
+  addAct(t.reg+' driver changed from '+oldDriverName+' to '+newDriver.name+' — Authorised by '+sup.name+' ('+reason+')', new Date().toISOString());
+  await saveTripToFB(t);
+  await sv();
+  closeChangeDriver();
+  renderJourney();
+  toast('✓ Driver changed to '+newDriver.name);
 }
 
 // Edit Driver
