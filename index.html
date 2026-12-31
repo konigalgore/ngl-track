@@ -1274,7 +1274,7 @@ function renderDriverTrips() {
 
   // Find trips assigned to this driver that are active (not cleared/cancelled)
   const myTrips = trips.filter(t =>
-    t.driver && t.driver.toLowerCase() === currentUser.name.toLowerCase() &&
+    (t.driverName && t.driverName.toLowerCase() === currentUser.name.toLowerCase()) &&
     !['cleared','cancelled'].includes(t.status)
   );
 
@@ -1403,11 +1403,11 @@ function openDriverTrip(tripId) {
     acceptBtn.style.display='none';
   }
 
-  ov.classList.add('active');
+  ov.classList.add('open');
 }
 
 function closeDTripOverlay() {
-  document.getElementById('driverTripOverlay').classList.remove('active');
+  document.getElementById('driverTripOverlay').classList.remove('open');
 }
 
 async function acceptTrip(tripId) {
