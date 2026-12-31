@@ -136,6 +136,10 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 .wpt-btn{width:100%;height:60px;border-radius:var(--rs);border:2px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.07);color:rgba(255,255,255,0.35);font-size:14px;font-weight:700;cursor:not-allowed;margin-bottom:8px;font-family:inherit;transition:all 0.3s;position:relative;overflow:hidden;}
 .wpt-btn.unlocked{background:var(--orange);border-color:var(--orange);color:#fff;cursor:pointer;animation:pulse 1.5s infinite;}
 .wpt-btn.done{background:var(--green);border-color:var(--green);color:#fff;cursor:default;}
+/* Variant for white-background sheets */
+.sheet .wpt-btn{background:var(--surface2);border:2px solid var(--border2);color:var(--text3);}
+.sheet .wpt-btn.unlocked{background:var(--orange);border-color:var(--orange);color:#fff;}
+.sheet .wpt-btn.done{background:var(--green-bg);border:2px solid var(--green-border);color:var(--green);}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(232,119,34,0.4);}50%{box-shadow:0 0 0 8px rgba(232,119,34,0);}}
 .wpt-lock{font-size:13px;margin-right:6px;}
 .eta-bar{display:flex;justify-content:space-between;font-size:12px;color:#85B7EB;margin-bottom:12px;}
@@ -803,13 +807,19 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 <!-- Driver Trip Accept Overlay -->
 <div class="overlay" id="driverTripOverlay" onclick="if(event.target===this)closeDTripOverlay()">
   <div class="sheet">
-    <div class="sheet-hdr"><div class="sheet-title">Trip Details</div><button class="sheet-close" onclick="closeDTripOverlay()">✕</button></div>
-    <div id="driverTripDetail" style="padding:0 4px 8px;"></div>
-    <div id="driverPinRow" class="field" style="margin-top:8px;">
-      <label>Enter your Driver PIN to confirm</label>
-      <input type="password" id="driverConfirmPin" inputmode="numeric" maxlength="10" placeholder="Enter your PIN" style="letter-spacing:2px;" onkeydown="if(event.key==='Enter')document.getElementById('driverAcceptBtn').click()">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hdr">
+      <div class="sheet-title">Trip Details</div>
+      <button class="sheet-close" onclick="closeDTripOverlay()">&#10005;</button>
     </div>
-    <button id="driverAcceptBtn" class="btn btn-orange" style="width:100%;margin-top:8px;">Accept Trip &amp; Start Journey</button>
+    <div style="padding:14px 16px 20px;">
+      <div id="driverTripDetail"></div>
+      <div id="driverPinRow" class="field" style="margin-top:16px;">
+        <label>Enter your Driver PIN to confirm</label>
+        <input type="password" id="driverConfirmPin" inputmode="numeric" maxlength="10" placeholder="Enter PIN" style="letter-spacing:3px;font-size:20px;text-align:center;" onkeydown="if(event.key==='Enter')document.getElementById('driverAcceptBtn').click()">
+      </div>
+      <button id="driverAcceptBtn" class="btn btn-orange" style="margin-top:12px;">Accept Trip &amp; Start Journey</button>
+    </div>
   </div>
 </div>
 
@@ -1284,8 +1294,8 @@ function renderDriverTrips() {
   }
 
   const statusLabel = {
-    pending_sup:'Awaiting Supervisor Sign-off', loading:'Ready — Tap to Accept Load',
-    driver_accepted:'Load Accepted — Awaiting Dispatch',
+    pending_sup:'Awaiting Supervisor Sign-off', loading:'Ready: Awaiting Dispatch',
+    driver_accepted:'Load Accepted - Awaiting Dispatch',
     transit:'En Route to TNET', journey:'On Journey', overdue:'OVERDUE',
     'gate-waiting':'At TNET Gate', gate:'Gate Processing', unloading:'Unloading', cleared:'Cleared'
   };
@@ -1297,8 +1307,8 @@ function renderDriverTrips() {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;">
         <div>
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:3px;">${t.waybill||t.id}</div>
-          <div style="font-size:11px;color:var(--text3);">${t.product||''} · ${t.truck||''}</div>
-          <div style="font-size:11px;color:var(--text3);margin-top:2px;">${t.date||''}</div>
+          <div style="font-size:11px;color:var(--text3);">${t.product||''} · ${t.reg||''}</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px;">${t.dispDate||''}</div>
         </div>
         <span style="font-size:10px;padding:3px 8px;border-radius:10px;background:${isJourney?'var(--blue-bg)':'var(--surface)'};color:${isJourney?'var(--blue)':'var(--text3)'};border:1px solid ${isJourney?'var(--blue-border)':'var(--border2)'};white-space:nowrap;">${sl}</span>
       </div>
@@ -1318,9 +1328,9 @@ function openDriverTrip(tripId) {
   const canAccept = t.status === 'loading';
   const isJourney = t.status === 'journey' || t.status === 'overdue';
 
-  // Check-in state helpers
-  const cp = t.checkpoints || {};
-  const tk = cp.tarkwa, ag = cp.agona, gt = cp.tnetGate;
+  // Check-in state helpers — read from t.waypoints (shared with staff view)
+  const cp = t.waypoints || {};
+  const tk = cp.tarkwa, ag = cp.agona, gt = cp.tnet;
   const fmtTs = iso => iso ? new Date(iso).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
 
   // Waypoint check-in buttons HTML
@@ -1334,32 +1344,23 @@ function openDriverTrip(tripId) {
     const canGate = agonaDone && !gateDone;
 
     checkinsHtml = `
-      <div style="margin-top:16px;border-top:1px solid var(--border2);padding-top:14px;">
-        <div style="font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;">📍 Check-ins</div>
+      <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:16px;">
+        <div class="slabel" style="margin-bottom:12px;">Route Check-ins</div>
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <button onclick="driverCheckIn('${t.id}','tarkwa')" style="
-            padding:12px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;text-align:left;cursor:${canTarkwa?'pointer':'default'};
-            background:${tarkwaDone?'var(--green-bg,#e8f5e9)':canTarkwa?'var(--blue)':'var(--surface)'};
-            color:${tarkwaDone?'var(--green,#2e7d32)':canTarkwa?'#fff':'var(--text3)'};
-            opacity:${canTarkwa||tarkwaDone?1:0.5};" ${canTarkwa?'':'disabled'}>
-            ${tarkwaDone?'✓':'◎'} Tarkwa Checkpoint
-            ${tarkwaDone?`<span style="font-size:11px;font-weight:400;display:block;margin-top:2px;">${fmtTs(tk)}</span>`:''}
+          <button onclick="driverCheckIn('${t.id}','tarkwa')"
+            class="wpt-btn ${tarkwaDone?'done':canTarkwa?'unlocked':''}"
+            ${canTarkwa?'':'disabled'}>
+            ${tarkwaDone?`<span>&#10003; Tarkwa Checkpoint<small style="display:block;font-size:11px;font-weight:400;opacity:0.85;margin-top:2px;">${fmtTs(tk)}</small></span>`:'Tarkwa Checkpoint'}
           </button>
-          <button onclick="driverCheckIn('${t.id}','agona')" style="
-            padding:12px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;text-align:left;cursor:${canAgona?'pointer':'default'};
-            background:${agonaDone?'var(--green-bg,#e8f5e9)':canAgona?'var(--blue)':'var(--surface)'};
-            color:${agonaDone?'var(--green,#2e7d32)':canAgona?'#fff':'var(--text3)'};
-            opacity:${canAgona||agonaDone?1:0.5};" ${canAgona?'':'disabled'}>
-            ${agonaDone?'✓':'◎'} Agona Nkwanta Checkpoint
-            ${agonaDone?`<span style="font-size:11px;font-weight:400;display:block;margin-top:2px;">${fmtTs(ag)}</span>`:''}
+          <button onclick="driverCheckIn('${t.id}','agona')"
+            class="wpt-btn ${agonaDone?'done':canAgona?'unlocked':''}"
+            ${canAgona?'':'disabled'}>
+            ${agonaDone?`<span>&#10003; Agona Nkwanta<small style="display:block;font-size:11px;font-weight:400;opacity:0.85;margin-top:2px;">${fmtTs(ag)}</small></span>`:'Agona Nkwanta'}
           </button>
-          <button onclick="driverCheckIn('${t.id}','tnetGate')" style="
-            padding:12px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;text-align:left;cursor:${canGate?'pointer':'default'};
-            background:${gateDone?'var(--green-bg,#e8f5e9)':canGate?'var(--orange)':'var(--surface)'};
-            color:${gateDone?'var(--green,#2e7d32)':canGate?'#fff':'var(--text3)'};
-            opacity:${canGate||gateDone?1:0.5};" ${canGate?'':'disabled'}>
-            ${gateDone?'✓':'◎'} TNET Gate — Arrived
-            ${gateDone?`<span style="font-size:11px;font-weight:400;display:block;margin-top:2px;">${fmtTs(gt)}</span>`:''}
+          <button onclick="driverCheckIn('${t.id}','tnetGate')"
+            class="wpt-btn ${gateDone?'done':canGate?'unlocked':''}"
+            ${canGate?'':'disabled'}>
+            ${gateDone?`<span>&#10003; TNET Gate — Arrived<small style="display:block;font-size:11px;font-weight:400;opacity:0.85;margin-top:2px;">${fmtTs(gt)}</small></span>`:'TNET Gate: Tap to Confirm Arrival'}
           </button>
         </div>
       </div>`;
@@ -1370,15 +1371,21 @@ function openDriverTrip(tripId) {
   const statusLabel = SL[t.status]||t.status;
   const isOverdue = t.status==='overdue';
 
+  const kv = (label, val) => `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
+    <span style="color:var(--text2);font-size:12px;font-weight:500;flex-shrink:0;margin-right:12px;">${label}</span>
+    <span style="font-weight:600;color:var(--text);text-align:right;">${val}</span></div>`;
+
+  const fmtDate = s => { if(!s) return 'Not set'; const d=new Date(s+'T00:00:00'); return d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}); };
+
   detail.innerHTML = `
     <div style="margin-bottom:4px;">
-      <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">${t.waybill||t.id}</div>
-      <div class="kv-row"><span class="kv-label">Date</span><span class="kv-val">${t.date||'—'}</span></div>
-      <div class="kv-row"><span class="kv-label">Product</span><span class="kv-val">${t.product||'—'}</span></div>
-      <div class="kv-row"><span class="kv-label">Truck</span><span class="kv-val">${t.truck||'—'}</span></div>
-      <div class="kv-row"><span class="kv-label">Load Mass</span><span class="kv-val">${t.loadMass?t.loadMass+' kg':'—'}</span></div>
-      <div class="kv-row"><span class="kv-label">Status</span><span class="kv-val" style="color:${isOverdue?'var(--red,#c0392b)':'inherit'};font-weight:${isOverdue?700:400};">${statusLabel}</span></div>
-      ${t.departedAt?`<div class="kv-row"><span class="kv-label">Departed</span><span class="kv-val">${fmtTs(t.departedAt)}</span></div>`:''}
+      <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:10px;">${t.waybill||t.id}</div>
+      ${kv('Date', fmtDate(t.dispDate))}
+      ${kv('Product', t.product||'N/A')}
+      ${kv('Truck No.', t.reg||'N/A')}
+      ${kv('Net Load', t.net?t.net.toLocaleString()+' kg':'N/A')}
+      ${kv('Status', `<span style="color:${isOverdue?'#c0392b':'inherit'};font-weight:${isOverdue?700:600};">${statusLabel}</span>`)}
+      ${t.departedAt?kv('Departed', fmtTs(t.departedAt)):''}
     </div>
     ${checkinsHtml}
     ${isJourney?`<div id="driverTripMap" style="margin-top:16px;border-radius:10px;overflow:hidden;height:220px;background:var(--surface);border:1px solid var(--border2);"></div>`:''}`;
@@ -1443,32 +1450,41 @@ async function driverCheckIn(tripId, waypoint) {
   if(!t){ toast('Trip not found','warn'); return; }
   if(t.status !== 'journey' && t.status !== 'overdue'){ toast('Trip is not on journey','warn'); return; }
 
-  const cp = t.checkpoints || {};
-  // Sequential unlock guard
-  if(waypoint === 'agona' && !cp.tarkwa){ toast('Complete Tarkwa check-in first','warn'); return; }
-  if(waypoint === 'tnetGate' && !cp.agona){ toast('Complete Agona Nkwanta check-in first','warn'); return; }
-  if(cp[waypoint]){ toast('Already checked in at this point','warn'); return; }
+  // waypoint keys: tarkwa, agona, tnetGate (driver) maps to tnet (staff)
+  // We write to t.waypoints so staff Journey screen reflects it immediately
+  if(!t.waypoints) t.waypoints = {};
 
+  const wptKey = waypoint === 'tnetGate' ? 'tnet' : waypoint;
   const labels = { tarkwa:'Tarkwa', agona:'Agona Nkwanta', tnetGate:'TNET Gate' };
-  const now = new Date().toISOString();
-  if(!t.checkpoints) t.checkpoints = {};
-  t.checkpoints[waypoint] = now;
 
-  // TNET Gate arrival → update status to gate-waiting
+  // Sequential unlock guard
+  if(waypoint === 'agona' && !t.waypoints.tarkwa){ toast('Complete Tarkwa check-in first','warn'); return; }
+  if(waypoint === 'tnetGate' && !t.waypoints.agona){ toast('Complete Agona Nkwanta check-in first','warn'); return; }
+  if(t.waypoints[wptKey]){ toast('Already checked in at this point','warn'); return; }
+
+  const now = new Date().toISOString();
+  t.waypoints[wptKey] = now;
+
+  // TNET Gate arrival: update status to gate-waiting (same as staff confirmCheckIn)
   if(waypoint === 'tnetGate'){
     t.status = 'gate-waiting';
     t.statusAt = now;
     t.gateWaitStart = now;
+    addAct(`${t.reg} arrived at TNET Gate - driver ${currentUser.name}`, now);
+    toast('TNET Gate arrival recorded');
+  } else {
+    addAct(`${t.reg} checked in at ${labels[waypoint]} (driver ${currentUser.name})`, now);
+    toast(`${labels[waypoint]} check-in recorded`);
   }
 
-  addAct(`${t.reg} ✓ ${labels[waypoint]} checkpoint — ${currentUser.name}`, now);
   await saveTripToFB(t);
   await sv();
-  toast(`✓ ${labels[waypoint]} check-in recorded`);
 
-  // Refresh overlay with updated trip data
+  // Refresh both driver overlay and staff journey view
   openDriverTrip(tripId);
   renderDriverTrips();
+  if(typeof renderJourney === 'function') renderJourney();
+  updatePills();
 }
 
 let driverTripMapInstance = null;
@@ -1565,17 +1581,17 @@ function renderFleet() {
     const col = statusColor[t.status] || 'var(--text3)';
     const isMe = currentUser && t.driverName && t.driverName.toLowerCase() === currentUser.name.toLowerCase();
     const tsRaw = t.statusAt || t.loadingAt || t.dispDate;
-    const tsStr = tsRaw ? new Date(tsRaw).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '—';
+    const tsStr = tsRaw ? new Date(tsRaw).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : 'N/A';
     return `<div class="card" style="margin-bottom:10px;padding:14px 16px;${isMe?'border:1px solid var(--orange);':''}">
       ${isMe ? '<div style="font-size:10px;color:var(--orange);font-weight:700;margin-bottom:6px;">▶ YOUR TRUCK</div>' : ''}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-        <div style="font-size:14px;font-weight:700;color:var(--text);">${t.truck||t.reg||'—'}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--text);">${t.truck||t.reg||'N/A'}</div>
         <span style="font-size:10px;padding:3px 8px;border-radius:10px;background:var(--surface);color:${col};border:1px solid ${col};white-space:nowrap;">${sl}</span>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12px;color:var(--text2);">
-        <div><span style="color:var(--text3);">Driver</span><br><b>${t.driverName||'—'}</b></div>
-        <div><span style="color:var(--text3);">Phone</span><br><b>${t.driverPhone||'—'}</b></div>
-        <div><span style="color:var(--text3);">Reg</span><br><b>${t.reg||'—'}</b></div>
+        <div><span style="color:var(--text3);">Driver</span><br><b>${t.driverName||'N/A'}</b></div>
+        <div><span style="color:var(--text3);">Phone</span><br><b>${t.driverPhone||'N/A'}</b></div>
+        <div><span style="color:var(--text3);">Reg</span><br><b>${t.reg||'N/A'}</b></div>
         <div><span style="color:var(--text3);">Since</span><br><b>${tsStr}</b></div>
       </div>
     </div>`;
