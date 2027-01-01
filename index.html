@@ -363,9 +363,21 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
     <div class="hdr-title">NGL DISPATCH TRACKER</div>
     <div class="hdr-sub">Prestea GPP to TNET Operations</div>
   <div class="pills">
-    <div class="pill pill-g" id="pTransit">0 In Transit</div>
-    <div class="pill pill-a" id="pGate">0 At Gate</div>
-    <div class="pill pill-b" id="pUnloading">0 Unloading</div>
+    <div class="pill pill-g" id="pTransit" style="cursor:pointer;" onclick="showPillList('transit')">0 In Transit</div>
+    <div class="pill pill-a" id="pGate" style="cursor:pointer;" onclick="showPillList('gate')">0 At Gate</div>
+    <div class="pill pill-b" id="pUnloading" style="cursor:pointer;" onclick="showPillList('unloading')">0 Unloading</div>
+  </div>
+</div>
+
+<!-- PILL LIST OVERLAY -->
+<div class="overlay" id="pillListOverlay" onclick="if(event.target===this)closePillList()">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hdr">
+      <div class="sheet-title" id="pillListTitle">Trucks</div>
+      <button class="sheet-close" onclick="closePillList()">&#10005;</button>
+    </div>
+    <div style="padding:10px 16px 24px;" id="pillListBody"></div>
   </div>
 </div>
 
@@ -1283,11 +1295,16 @@ function renderDriverTrips() {
   if(!currentUser || currentUser.type !== 'driver'){ list.innerHTML=''; return; }
   welcome.textContent = 'Welcome, ' + currentUser.name;
 
-  // Find trips assigned to this driver that are active (not cleared/cancelled)
+  // Active trips + recently cleared (last 24hrs, need return tap)
+  const now = new Date();
   const myTrips = trips.filter(t =>
     (t.driverName && t.driverName.toLowerCase() === currentUser.name.toLowerCase()) &&
-    !['cleared','cancelled'].includes(t.status)
-  );
+    (
+      !['cleared','cancelled'].includes(t.status) ||
+      // Show cleared trips that haven't had a return tap yet
+      (t.status === 'cleared' && !t.returnedAt && (now - new Date(t.statusAt||0)) < 24*60*60*1000)
+    )
+  ).sort((a,b) => new Date(b.statusAt||0) - new Date(a.statusAt||0));
 
   if(myTrips.length === 0){
     list.innerHTML='<div style="text-align:center;padding:32px 0;color:var(--text3);font-size:13px;">No active trips assigned to you</div>';
@@ -1304,16 +1321,27 @@ function renderDriverTrips() {
     const sl = statusLabel[t.status] || t.status;
     const isJourney = t.status==='journey';
     const canAccept = t.status==='loading';
-    return `<div class="card" style="margin-bottom:10px;padding:14px 16px;cursor:pointer;" onclick="openDriverTrip('${t.id}')">
+    const isCleared = t.status==='cleared' && !t.returnedAt;
+    const badgeBg = isCleared?'var(--green-bg)':isJourney?'var(--blue-bg)':'var(--surface)';
+    const badgeColor = isCleared?'var(--green)':isJourney?'var(--blue)':'var(--text3)';
+    const badgeBorder = isCleared?'var(--green-border)':isJourney?'var(--blue-border)':'var(--border2)';
+    return `<div class="card" style="margin-bottom:10px;padding:14px 16px;${isCleared?'border-color:var(--green-border);':''}" ${!isCleared?`onclick="openDriverTrip('${t.id}')" style="cursor:pointer;"`:''}>
       <div style="display:flex;justify-content:space-between;align-items:flex-start;">
         <div>
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:3px;">${t.waybill||t.id}</div>
           <div style="font-size:11px;color:var(--text3);">${t.product||''} · ${t.reg||''}</div>
           <div style="font-size:11px;color:var(--text3);margin-top:2px;">${t.dispDate||''}</div>
         </div>
-        <span style="font-size:10px;padding:3px 8px;border-radius:10px;background:${isJourney?'var(--blue-bg)':'var(--surface)'};color:${isJourney?'var(--blue)':'var(--text3)'};border:1px solid ${isJourney?'var(--blue-border)':'var(--border2)'};white-space:nowrap;">${sl}</span>
+        <span style="font-size:10px;padding:3px 8px;border-radius:10px;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};white-space:nowrap;">${sl}</span>
       </div>
-      ${canAccept?'<div style="font-size:11px;color:var(--orange);margin-top:8px;font-weight:600;">▶ Tap to accept & start journey</div>':''}
+      ${canAccept?'<div style="font-size:11px;color:var(--orange);margin-top:8px;font-weight:600;">Tap to view &amp; start journey</div>':''}
+      ${isCleared?`
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+          <div style="font-size:12px;color:var(--text2);margin-bottom:8px;">Custody transfer complete. Please confirm your return to Prestea GPP to start your rest period.</div>
+          <button onclick="driverReturnToGPP('${t.id}')" style="width:100%;height:42px;border-radius:var(--rs);border:none;background:var(--green);color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;">
+            Returned to Prestea GPP
+          </button>
+        </div>`:''}
     </div>`;
   }).join('');
 }
@@ -1848,8 +1876,14 @@ function populateDropdowns() {
   drivers.forEach(d=>{
     const opt = document.createElement('option');
     opt.value = d.id;
-    const warn = driverExpWarning(d);
-    opt.textContent = d.name + (warn?' ⚠':'') + ' ' + d.badge;
+    const expWarn = driverExpWarning(d);
+    const rest = driverRestStatus(d.name);
+    if(!rest.available){
+      opt.textContent = d.name + ' [RESTING: ' + rest.label + ']' + (expWarn?' ⚠':'');
+      opt.style.color = '#999';
+    } else {
+      opt.textContent = d.name + (expWarn?' ⚠':'') + '  ' + d.badge;
+    }
     ds.appendChild(opt);
   });
   if(cur) ds.value = cur;
@@ -1938,6 +1972,71 @@ function driverExpWarning(d) {
   const adrD = new Date(d.adrExp);
   const medD = new Date(d.medExp);
   return adrD <= in30 || medD <= in30;
+}
+
+// ── Driver rest availability ──────────────────────────────────────
+// Returns { available:bool, availableAt:Date|null, label:string }
+function driverRestStatus(driverName) {
+  const REST_MS = 8 * 60 * 60 * 1000; // 8 hours
+  const FALLBACK_RETURN_MS = 4 * 60 * 60 * 1000; // 4 hrs after cleared
+  const FALLBACK_WINDOW_MS = 6 * 60 * 60 * 1000; // wait 6 hrs before auto-calc
+
+  // Find the most recently cleared trip for this driver
+  const clearedTrips = trips.filter(t =>
+    t.driverName && t.driverName.toLowerCase() === driverName.toLowerCase() &&
+    t.status === 'cleared'
+  ).sort((a,b) => new Date(b.statusAt||0) - new Date(a.statusAt||0));
+
+  if(!clearedTrips.length) return { available:true, availableAt:null, label:'' };
+
+  const last = clearedTrips[0];
+  const clearedAt = new Date(last.statusAt || last.unloading?.operatorStamp || 0);
+
+  // Use returnedAt if driver tapped return
+  let returnedAt = last.returnedAt ? new Date(last.returnedAt) : null;
+
+  // Auto-fallback: if no returnedAt and 6hrs have passed since cleared, assume return
+  if(!returnedAt) {
+    const now = new Date();
+    if(now - clearedAt >= FALLBACK_WINDOW_MS) {
+      returnedAt = new Date(clearedAt.getTime() + FALLBACK_RETURN_MS);
+    }
+  }
+
+  if(!returnedAt) {
+    // Trip cleared but driver hasn't returned yet and fallback window not reached
+    return { available:false, availableAt:null, label:'On return journey' };
+  }
+
+  const availableAt = new Date(returnedAt.getTime() + REST_MS);
+  const now = new Date();
+
+  if(now >= availableAt) {
+    return { available:true, availableAt, label:'' };
+  }
+
+  // Still resting
+  const mins = Math.ceil((availableAt - now) / 60000);
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  const timeStr = availableAt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const label = hrs > 0
+    ? `Rest ends ${timeStr} (${hrs}h ${rem}m remaining)`
+    : `Rest ends ${timeStr} (${rem}m remaining)`;
+  return { available:false, availableAt, label };
+}
+
+async function driverReturnToGPP(tripId) {
+  const t = trips.find(x=>x.id===tripId);
+  if(!t) return;
+  const now = new Date().toISOString();
+  t.returnedAt = now;
+  addAct(`${t.reg} — ${t.driverName} returned to Prestea GPP. 8-hour rest period started.`, now);
+  await saveTripToFB(t);
+  await sv();
+  toast('Return to GPP recorded. Rest period started.');
+  renderDriverTrips();
+  populateDropdowns();
 }
 
 // ═══════════════════════════════════════════
@@ -2188,13 +2287,26 @@ function onDriverSelect() {
   if(!d){w.innerHTML='';return;}
   const today = new Date(); const in30 = new Date(); in30.setDate(in30.getDate()+30);
   let warns = [];
+
+  // Rest period check
+  const rest = driverRestStatus(d.name);
+  if(!rest.available){
+    if(rest.label === 'On return journey'){
+      warns.push('Driver has not yet returned to GPP from last trip');
+    } else {
+      warns.push('Rest period active: ' + rest.label);
+    }
+  }
+
+  // Certification checks
   if(new Date(d.adrExp) < today) warns.push('ADR licence EXPIRED');
   else if(new Date(d.adrExp) < in30) warns.push('ADR licence expires soon: '+d.adrExp);
   if(new Date(d.medExp) < today) warns.push('Medical certificate EXPIRED');
   else if(new Date(d.medExp) < in30) warns.push('Medical cert expires soon: '+d.medExp);
+
   w.innerHTML = warns.length
-    ? `<div class="warn-box" style="margin-bottom:10px;">${warns.map(w=>'⚠ '+w).join('<br>')}</div>`
-    : `<div class="success-box" style="margin-bottom:10px;">✓ All certifications valid</div>`;
+    ? `<div class="warn-box" style="margin-bottom:10px;">${warns.map(x=>'⚠ '+x).join('<br>')}</div>`
+    : `<div class="success-box" style="margin-bottom:10px;">✓ Driver available — all certifications valid</div>`;
 }
 
 // ═══════════════════════════════════════════
@@ -3382,16 +3494,47 @@ function fmtDateLabel(d){
   return new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 }
 function updatePills(){
-  // In Transit = dispatched, on road, waypoints, waiting at gate
-  const tr=trips.filter(t=>['transit','journey','overdue','gate-waiting','pending_sup'].includes(t.status)).length;
-  // At Gate = waiting at gate (gate-waiting amber banner only — not yet authorised)
-  const ga=trips.filter(t=>t.status==='gate-waiting').length;
-  // Unloading = authorised entry (gate) + custody transfer in progress (unloading)
-  const ul=trips.filter(t=>['gate','gate-hold','unloading'].includes(t.status)).length;
-  document.getElementById('pTransit').textContent=tr+' In Transit';
-  document.getElementById('pGate').textContent=ga+' At Gate';
-  const up=document.getElementById('pUnloading');
-  up.textContent=ul+' Unloading';up.style.display='';
+  const active = trips.filter(t=>t.status !== 'cleared' && t.status !== 'cancelled');
+  const tr = active.filter(t=>['transit','journey','overdue','loading','driver_accepted','pending_sup'].includes(t.status)).length;
+  const ga = active.filter(t=>t.status==='gate-waiting').length;
+  const ul = active.filter(t=>['gate','gate-hold','unloading'].includes(t.status)).length;
+  document.getElementById('pTransit').textContent = tr + ' In Transit';
+  document.getElementById('pGate').textContent    = ga + ' At Gate';
+  document.getElementById('pUnloading').textContent = ul + ' Unloading';
+}
+
+function showPillList(type) {
+  const titles = { transit:'Trucks In Transit', gate:'Trucks At TNET Gate', unloading:'Trucks Unloading' };
+  const statusSets = {
+    transit:   ['transit','journey','overdue','loading','driver_accepted','pending_sup'],
+    gate:      ['gate-waiting'],
+    unloading: ['gate','gate-hold','unloading']
+  };
+  const filtered = trips.filter(t => statusSets[type].includes(t.status));
+  const body = document.getElementById('pillListBody');
+  const statusLabel = {
+    transit:'En Route', journey:'On Journey', overdue:'OVERDUE',
+    loading:'Loading', driver_accepted:'Load Accepted', pending_sup:'Awaiting Supervisor',
+    'gate-waiting':'Waiting at Gate', gate:'Gate Authorised', 'gate-hold':'Gate Hold', unloading:'Unloading'
+  };
+  if(!filtered.length){
+    body.innerHTML = '<div style="text-align:center;padding:24px 0;color:var(--text3);font-size:13px;">No trucks in this category</div>';
+  } else {
+    body.innerHTML = filtered.map(t=>`
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--border);">
+        <div>
+          <div style="font-size:14px;font-weight:700;color:var(--text);">${t.reg||'N/A'}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px;">${t.driverName||'N/A'} &nbsp;|&nbsp; ${t.product||'N/A'}</div>
+        </div>
+        <span style="font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--surface2);color:var(--text2);white-space:nowrap;">${statusLabel[t.status]||t.status}</span>
+      </div>`).join('');
+  }
+  document.getElementById('pillListTitle').textContent = titles[type];
+  document.getElementById('pillListOverlay').classList.add('open');
+}
+
+function closePillList() {
+  document.getElementById('pillListOverlay').classList.remove('open');
 }
 function toast(msg,type){
   const t=document.getElementById('toast');
